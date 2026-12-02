@@ -1,0 +1,228 @@
+{
+  "sdkVersion": "1.2.0",
+  "apiVersion": "1.0.0",
+  "routes": {
+    "GET /space": {
+      "requestParams": null,
+      "requestBody": null,
+      "responseBody": "getSpaceResponseSchema"
+    },
+    "GET /space/structures": {
+      "requestParams": null,
+      "requestBody": null,
+      "responseBody": "getSpaceStructuresResponseSchema"
+    },
+    "GET /object": {
+      "requestParams": "getObjectParamsSchema",
+      "requestBody": null,
+      "responseBody": "getObjectResponseSchema"
+    },
+    "POST /object": {
+      "requestParams": null,
+      "requestBody": "createObjectBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "PATCH /object": {
+      "requestParams": null,
+      "requestBody": "patchObjectBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "DELETE /object": {
+      "requestParams": "deleteObjectParamsSchema",
+      "requestBody": null,
+      "responseBody": null
+    },
+    "POST /object/url": {
+      "requestParams": null,
+      "requestBody": "createObjectFromUrlBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "POST /object/media/upload": {
+      "requestParams": null,
+      "requestBody": "initMediaUploadBodySchema",
+      "responseBody": "initMediaUploadResponseSchema"
+    },
+    "PUT /object/media/upload/part": {
+      "requestParams": "uploadMediaPartParamsSchema",
+      "requestBody": null,
+      "responseBody": "uploadMediaPartResponseSchema"
+    },
+    "POST /object/media/upload/complete": {
+      "requestParams": null,
+      "requestBody": "completeMediaUploadBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "POST /object/media/upload/abort": {
+      "requestParams": null,
+      "requestBody": "abortMediaUploadBodySchema",
+      "responseBody": null
+    },
+    "GET /object/markdown": {
+      "requestParams": "getObjectMarkdownParamsSchema",
+      "requestBody": null,
+      "responseBody": "objectMarkdownResponseSchema"
+    },
+    "POST /object/markdown": {
+      "requestParams": null,
+      "requestBody": "createObjectMarkdownBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "PATCH /object/markdown": {
+      "requestParams": null,
+      "requestBody": "updateObjectMarkdownBodySchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "POST /objects/search": {
+      "requestParams": null,
+      "requestBody": "searchObjectsBodySchema",
+      "responseBody": "searchObjectsResponseSchema"
+    },
+    "GET /objects/structure": {
+      "requestParams": "listObjectsByStructureParamsSchema",
+      "requestBody": null,
+      "responseBody": "listObjectsResponseSchema"
+    },
+    "GET /objects/tag": {
+      "requestParams": "listObjectsByTagParamsSchema",
+      "requestBody": null,
+      "responseBody": "listObjectsResponseSchema"
+    },
+    "GET /objects/collection": {
+      "requestParams": "listObjectsByCollectionParamsSchema",
+      "requestBody": null,
+      "responseBody": "listObjectsResponseSchema"
+    },
+    "GET /objects/time": {
+      "requestParams": "listObjectsByTimeParamsSchema",
+      "requestBody": null,
+      "responseBody": "listObjectsResponseSchema"
+    },
+    "POST /blocks/append": {
+      "requestParams": null,
+      "requestBody": "appendBlocksRequestSchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "POST /blocks/daily-note/append": {
+      "requestParams": null,
+      "requestBody": "saveToDailyNoteBodySchema",
+      "responseBody": null
+    },
+    "PATCH /blocks/block": {
+      "requestParams": null,
+      "requestBody": "patchBlockRequestSchema",
+      "responseBody": "getObjectResponseSchema"
+    },
+    "DELETE /block": {
+      "requestParams": "deleteBlockParamsSchema",
+      "requestBody": null,
+      "responseBody": "getObjectResponseSchema"
+    }
+  },
+  "schemas": {
+    "abortMediaUploadBodySchema": "86cf53aab2cb9d81d28703074c44af294d323f3ae766c99ee95dcd8351f6c747",
+    "aliasesPropertyValueSchema": "8a85aaae9e47ecd4675a1fbfb255781df6a7badcab1082b5be82254e0e977f2b",
+    "apiBlockSchema": "879e91e5f2a7cdeee1e8e139e3eae927fee46f1fcaf37148c7eadb450d65ddb4",
+    "apiCodeTokenSchema": "4ab71bf8d98af84eeab73b8024e37ac506c4212b34fce28e08e8ba1323126fcf",
+    "apiFileResourceSchema": "2137ee374764fa3388e7f6aa5b047a69b55645f4e63775ba00f3b8b7f5d74eac",
+    "apiHighlightSchema": "609f4a0134cef7985c2e527094b83391a11d685dfc194a20b9b1bbb2f9449bef",
+    "apiLinkTokenSchema": "c102d839dc71db9d53c5dc7730170209bb916f2d621c9031e79d5584d1e3de1b",
+    "apiMathTokenSchema": "5f889148faeeb45bc6852a295be122d660a83a99a46d0bab34974ac5527d5920",
+    "apiObjectBlocksSchema": "08197f8fb64f135cd6a7c9e0d3473ec52f4ec279afeab1a25e87c3e1150059dc",
+    "apiTextTokenSchema": "cfe5d01cf45a7f18b5050144e51f2c66359b3ae5f8afb46240a8a0eb9bb2c78f",
+    "apiTokenSchema": "8d3f5e55b8d247ea99f1e8abe81a5352053b55423ca1d685baceed310b1ee551",
+    "appendBlocksPositionAfterBlockSchema": "8bf8347e79c0f3c049995c0d47c86ba6d37ad4a8b5208fb00d993cc4a0a3e651",
+    "appendBlocksPositionEndSchema": "1e5964918c4923eb8a0f47ccc0449333367f5d57e6f06cae516f3072b1829c96",
+    "appendBlocksPositionSchema": "fc87a6a6aa78b80393fb011128fc442ea7caafd15c9532e21708d20780e1a67d",
+    "appendBlocksPositionStartSchema": "5288b07621628af0781ff03daede6e58d535f1e478572e48ff75f2eab715cec8",
+    "appendBlocksRequestSchema": "970506b96a5ca3d4e6f56806cab4007982147762ad9c755b4e8e515ae6f5609f",
+    "booleanPropertyValueSchema": "c75f6eed6d77bea104c9a4f7bd6f1ac67ddec329847d73e3cd924a6916d093d5",
+    "completeMediaUploadBodySchema": "1f02f8128a87dc9c9f8d99c4765c18b06a59928e8560349f271284c71c2310f5",
+    "createObjectBodySchema": "82b5ca3c6b3e9d369db33c10dc68e35f6204ab3bd8e3e6e0684810efdba2ec27",
+    "createObjectFromUrlBodySchema": "6bfdeb6cfe8cdfc38c81622c0d3f065e1bf020ca8deffee62e7ed15ed42b2323",
+    "createObjectFromUrlPropertiesSchema": "69cb897066eea56210fd2321bc6fbb162b2fe4235291d28292db1f6dcbc3cccf",
+    "createObjectMarkdownBodySchema": "fc38eb6c70a09f01c62cb1b001b92cf1650972abfdae86ab860a22e05fa33aae",
+    "createdAtPropertyValueSchema": "9a5dff134c6ae9e75ce4ec9e1adedfbe7d2401a4961ae8c8e7f191f5eb1d7648",
+    "datePayloadReadableSchema": "f7514e7329a4442ea7462329c8d22a93b61bf6d6303c81af1fd59482523a5fc9",
+    "datePayloadWritableSchema": "b1d28f88c520439ea966a0c36fe34e00417fd29fe698dd41534a52ac55afa5b5",
+    "datePropertyValueSchema": "3c017241e2a655de498cf1d652174e1c1f42fb1daabacc809a12c3776294bc39",
+    "datePropertyWritableSchema": "b7ac98f32875ee756f48c21bf58dbea966dcb639fe7bdf28f9060dde0b97daf0",
+    "dateResolutionSchema": "dc43f96485dfb2a4c390216ccfeadc6d61b59c702480384c10afa8e95ec80e1c",
+    "deleteBlockParamsSchema": "3e5429f85b5d4f66c5fc42948cc0ccd49d4572a152ffc18317eeffc9d9522d73",
+    "deleteObjectParamsSchema": "4ad34d21705da0bfe9c1b678ee0913a3cf289b8f66913c7833b553fbb3b80210",
+    "entityPropertyValueSchema": "176023c8d150d013d120eba2da9ee37bab524f609fe89e6c7456e40513b2a22a",
+    "entityTargetSchema": "65b2c4c173b1165ff7c9da3716eaef809780ef531aef68e91464e73f59261605",
+    "getObjectMarkdownParamsSchema": "1d3b35e314afc6fbf825c7c437441a13b914a2d4e6b3cd053c29f26ead36274a",
+    "getObjectParamsSchema": "e9c606261d48313e83d658d928b4915c3deba6014ca55dc63b984ad37f5c2481",
+    "getObjectResponseSchema": "cf4b162b6403065b803e350f84ed41cb74da15c7c5aa3f83b459459ce75a1047",
+    "getSpaceResponseSchema": "0c64d2b82664d163e14d7fb86c16e4f17bfd76f47eea9b17bfa15d6ab4282bc6",
+    "getSpaceStructuresResponseSchema": "a955539b5da591a3e0c30060a99b86eb9c21a51deeda96320ddfeb68f4ea985c",
+    "highlightColorSchema": "405e4d25bd011c7bd4e4542263b36b8d274bf1f8fd516d344f01aaf4481353db",
+    "iconPropertyValueSchema": "89019f6e35a66d1cdd29228cf34d79ce3bf5bb1e5696fb2688e75281bee4aa1c",
+    "initMediaUploadBodySchema": "073d6d0538f17f490562ecf98963fb60194d14e6c6f5d0aa25903594d9cbbd29",
+    "initMediaUploadResponseSchema": "aa9530d1357e2039b05964d5b204cba3e697bee6cdd11e045276d85c5c189ea4",
+    "labelOptionSchema": "f605b54da5ec8832f3aec75e51ff48d36cfbea97584e5f24d1c7273d7619ca45",
+    "labelPropertyValueSchema": "e41be699805cb5073510f5c926fc36b0e1870be556d030428ef2b364cae5bb84",
+    "lastUpdatedAtPropertyValueSchema": "61754c6deef42a088dece15efca152730b445785549030ba0e116c8a3beb5b11",
+    "listObjectsByCollectionParamsSchema": "a0b2c488f7c1da1f4f29624a47a5db2d7044213a2cf014419a1e86c8e5509669",
+    "listObjectsByStructureParamsSchema": "7136d4da34b7f8a143958f84eba2fd2006902e40304673179832c92f1ce7813d",
+    "listObjectsByTagParamsSchema": "638554cb101c8a2ea5bb5a5c77182b540659c4a32c99c01d658017f4967109db",
+    "listObjectsByTimeBodySchema": "1e7cb4c16ec94d3f8afbeaf2bc6d259a29ff9b612485579feae4c486e5122b15",
+    "listObjectsByTimeParamsSchema": "5395b335ce2567e724391d6890abd359515a21711c3a2443df16820076caf560",
+    "listObjectsResponseSchema": "b6ad1d25a592dade3423f89300f23df4b0a8c530ae1d51f3d410719c1cc1d9df",
+    "numberPropertyValueSchema": "d6db92e913f0c25dc203aba6c048bbbd75a725fc4983bb000046c16d3881d5e6",
+    "objectContentEnhancedResponseSchema": "e7d0deeeda50f03c268ba3aa26d3381dd01b400e79898d9572320806bdfcc087",
+    "objectMarkdownResponseSchema": "ce601475e8f93ea03afa997f518241a7be45cc3160cd499399fa62aa3653d794",
+    "objectPropertiesSchema": "7b8c3ae53ccab29f921ba8ae1d89898d37552ee30b127f58771534eb271531ba",
+    "objectPropertyValueSchema": "58e720a5ae4b8a539a881cd4496ca30b965b02706e59a3567a79b7b7be2c0da3",
+    "patchBlockRequestSchema": "f318d2ddb1ad4ef1d61a80634b5acadd28202c481f7da9c6829b8792dd0ce3cc",
+    "patchObjectBodySchema": "3a13423cebc8f4308b1feb309da020aec4157bbc7e8db463d35226766a4fe766",
+    "publicApiStructureIdSchema": "94fd873e279a7574d4e12ad4c2ed109244359556f6d5e8ba2efba5ea3bd946e5",
+    "richTextPropertyValueSchema": "00e0509890849b87fcc2d01aef3210e8e720335b7ee3570fff603815271a699b",
+    "saveToDailyNoteBodySchema": "5e87a16b6f689dc3c8e8b962ddd833bc0bd1b11565531a808eb68585af2e2834",
+    "searchObjectResultSchema": "c5d1053a8079eb2f4467d13c10efaf319ecfd050427951e6e6cf9e6806080bea",
+    "searchObjectsBodySchema": "71051f006155b19ddb2c0c385d3250c2b4555fce3467351568834556b4a882cb",
+    "searchObjectsResponseSchema": "e159b10550fbfe6cbe0a84025da08df90bdfa9678aa82bfb55838df353312029",
+    "spaceCollectionSchema": "7476a03070d3765f4526e63c15c13b71ff38f581fad582a87dd2d4e0a450c5cc",
+    "spaceIconSchema": "38518670b8c480daa8becd7cbc6bfbfb1f42d1ea00adf280f9e818091a23724e",
+    "spacePropertyDefinitionSchema": "60324c0ff245fe909b5a61d4e8bdc41bc352905dee60871fa029892621a1e799",
+    "spaceStructureSchema": "b32a64fa45c3ced9f493660cf2dc1b45ce26d3fb1c49c9d358356a4c0255fdb9",
+    "textOrBackgroundColorThemeSchema": "b5ce3303f06465b4458be34a8ce5d0ad858e48030f5c95699d35b1e00376ae67",
+    "textPropertyValueSchema": "8afad4f7fc9b43e84dd5b0d100d7e5e40db79e0bb7eda866731037a4a5e110bc",
+    "titlePropertyValueSchema": "418f7e90b552ff07a319d2a38da8bc31f7969dabc50cdcf052113c928c8081b2",
+    "updateObjectMarkdownBodySchema": "d18bdcac745b5828c512dadc9f04a191fa55de2ca667282e11f6101d3d658be5",
+    "uploadMediaPartParamsSchema": "09059eddcd40427cc20b3df5b15dfa4860aba62d1f9a5c48c65038a880fb0090",
+    "uploadMediaPartResponseSchema": "302ce210e9a96f58a320c5f1851705f79fb21e4d049d1dc957014984dfa45c19",
+    "urlPropertyValueSchema": "93728cb8ea188ce0742df32484cceec8a4eac8a90a6a12dc406cada89079279c",
+    "writableAliasesPropertyValueSchema": "6ac64b50eac9931d4ec57b990bb46ad83aa2ab5d87080d90108054498e25995c",
+    "writableApiBlockSchema": "9d544280690b269ea2e47623729be4f593ac29966525869976fb930da3589cce",
+    "writableApiHighlightSchema": "7f7149ee917e668e4b6e2c842b3ae19c71ae6bf7d79a751a396f76442d330b8d",
+    "writableApiLinkTokenSchema": "576cbebf1ace5c666eb08e917eb75fbfd8ea71ba3216d0a49bc7e66d212f613a",
+    "writableApiTokenSchema": "1cd7ed98bc52e4907bedb1206ae357ac9249a4e0dad009fc05eb154df6180f26",
+    "writableBooleanPropertyValueSchema": "27a7b52b3991ef56dac87f85b9bc95966629fb9a102825bab5e26e024f5b62d4",
+    "writableCreatedAtPropertyValueSchema": "50fed8b34cc89c06c45e0f585d3ed6fb78f56bbcf76506e245560070653cb5a9",
+    "writableEntityPropertyValueSchema": "3eec030dee9888cfd47497c07ada9c011d8b7921e8934f91275e83d2abb1156a",
+    "writableIconPropertyValueSchema": "c11338cb1d0c315d449657473db801bf91d1ace5681c7e12d20e95889fb7a1e5",
+    "writableLabelPropertyValueSchema": "61e248d85e2049667cd60e33de9f7d6b25ef6fecbd6bc76d98c2cec8feeee91d",
+    "writableNumberPropertyValueSchema": "8dab749e74d89778f435bde2809e843fa473e40716a422c2ba111b91d11ea668",
+    "writableObjectPropertiesSchema": "b92eeb4ae0342282abf44993b96bacba34e0411f6eced3c310aff0c64f00339c",
+    "writableObjectPropertyValueSchema": "5493540d3d765358ac348f237baacb570039cc925b6518d3e09892cdbf012e2c",
+    "writableRichTextPropertyValueSchema": "394f0f8817484b162f728f3b8b33789501dab9c9edf179a25778b616f58c7844",
+    "writableTextPropertyValueSchema": "df485025b037070c1d2d713f3c1e7685f024c5645a7f6f64cca8b21c4d05fe46",
+    "writableTitlePropertyValueSchema": "1ca4360a707e71591dd646f8457bfbeb27371c8479802c5799cc2c0afb81fe4d",
+    "writableUrlPropertyValueSchema": "17d858c8066711f36954e376360a28f270eda4b1f1bb7cc2d31397e84ff53dec"
+  },
+  "runtimeHash": "db8e0ce8855dac9dcf72cd8baa2e4fda518785432408baae90803f728b38b086",
+  "declarationsHash": "61fdb3160f9456acc678bb9889fa879a7af77352953e287191e535969de35629",
+  "cliRoutes": {
+    "spaceGet": {
+      "method": "GET",
+      "path": "/space",
+      "fixture": "SPACE_FIXTURE"
+    },
+    "spaceStructures": {
+      "method": "GET",
+      "path": "/space/structures",
+      "fixture": "SPACE_STRUCTURES_FIXTURE"
+    }
+  }
+}
