@@ -21,6 +21,7 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(manifest.notice).toBe(NON_AFFILIATION_NOTICE);
     expect(manifest.groups).toEqual([
       { name: "auth", summary: "Store, inspect and remove the Capacities API token." },
+      { name: "object", summary: "Read, create, update, delete and capture Capacities objects." },
       { name: "objects", summary: "Search objects and list object summaries in the active space." },
       { name: "space", summary: "Read information about the space bound to the API token." },
     ]);
@@ -34,6 +35,11 @@ describe("schema and version commands (subprocess e2e)", () => {
       "auth login",
       "auth logout",
       "auth status",
+      "object create",
+      "object create-url",
+      "object delete",
+      "object get",
+      "object update",
       "objects collection",
       "objects search",
       "objects structure",

@@ -458,4 +458,32 @@ describe("route validation and schema mismatch warnings", () => {
     expect(error.code).toBe("api_error");
     expect(error.exitCode).toBe(ExitCode.General);
   });
+
+  test("accepts empty 200 OK, 204 No Content, and non-empty 200 JSON on void routes without warnings", async () => {
+    const responses = [
+      () => new Response("", { status: 200 }),
+      () => new Response(null, { status: 204 }),
+      () => Response.json({ ok: true }),
+    ];
+
+    for (const makeResponse of responses) {
+      const server = startServer(makeResponse);
+      const warnings: Warning[] = [];
+      const client = new CapacitiesHttpClient({
+        token: "cap-api-test",
+        version: "0.1.0",
+        timeoutMs: 2000,
+        baseUrl: server.url.toString(),
+        fetch,
+        onWarning: (warning) => warnings.push(warning),
+      });
+
+      const result = await client.callRoute(API_ROUTES.objectDelete, {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc" },
+      });
+
+      expect(result).toBeUndefined();
+      expect(warnings).toEqual([]);
+    }
+  });
 });

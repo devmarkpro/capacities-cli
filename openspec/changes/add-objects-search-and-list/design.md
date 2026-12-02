@@ -49,9 +49,9 @@ All four `GET` endpoints return `{ results: SearchObjectResult[], nextCursor: st
 
 ### 4. Repeatable options, body-field mapping, and strict numeric CLI parsing
 - **Decision:**
-  - Add optional `multiple?: boolean` to `OptionMetadata` / `CommandOptionSpec` and `optionMetadataSchema` so Commander collects repeated flags (`--structure-id A --structure-id B`) into a string array.
+  - Add optional `repeatable?: boolean` to `OptionMetadata` / `CommandOptionSpec` and `optionMetadataSchema` so Commander collects repeated flags (`--structure-id A --structure-id B`) into a string array.
   - Add optional `field?: string` to `OptionMetadata` / `CommandOptionSpec` (omitted from the public schema manifest) so `objects search --structure-id <id>` maps into the API body field `structureIds` and participates automatically in `mergeBody` conflict detection against `--data '{"structureIds":[...]}'`.
-  - Parse `type: "number"` CLI option values strictly in `src/cli/program.ts` (coercing non-empty finite numeric strings on CLI flags, including arrays when `multiple: true`, while keeping raw JSON types intact for `--data`) so invalid numeric strings fail Zod validation cleanly with `invalid_input` (exit code 2) without `z.coerce.number()` turning `""` into `0`.
+  - Parse `type: "number"` CLI option values strictly in `src/cli/program.ts` (coercing non-empty finite numeric strings on CLI flags, including arrays when `repeatable: true`, while keeping raw JSON types intact for `--data`) so invalid numeric strings fail Zod validation cleanly with `invalid_input` (exit code 2) without `z.coerce.number()` turning `""` into `0`.
 - **Alternatives considered:** Naming the search flag `--structure-ids` or accepting comma-separated strings. Rejected because `--structure-id <id>` (repeatable) is consistent with `objects time --structure-id <id>` and avoids delimiter ambiguity.
 
 ### 5. SDK-grounded schemas and identifier hardening

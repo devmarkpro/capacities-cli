@@ -1,6 +1,14 @@
 import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@capacities/api";
 import type { z } from "zod";
-import { OBJECT_SEARCH_FIXTURE, SPACE_FIXTURE, SPACE_STRUCTURES_FIXTURE } from "../fixtures/api";
+import {
+  CREATED_OBJECT_FIXTURE,
+  OBJECT_FIXTURE,
+  OBJECT_SEARCH_FIXTURE,
+  SPACE_FIXTURE,
+  SPACE_STRUCTURES_FIXTURE,
+  UPDATED_OBJECT_FIXTURE,
+  URL_OBJECT_FIXTURE,
+} from "../fixtures/api";
 import {
   CURSOR_PAGE_2,
   CURSOR_PAGE_3,
@@ -29,6 +37,10 @@ export interface FakeCapacitiesServerOptions {
   readonly validToken?: string;
   readonly space?: unknown;
   readonly structures?: unknown;
+  readonly object?: unknown;
+  readonly createdObject?: unknown;
+  readonly updatedObject?: unknown;
+  readonly urlObject?: unknown;
   readonly searchResults?: z.output<typeof searchObjectsResponseSchema>;
   readonly objectListPages?: readonly z.output<typeof listObjectsResponseSchema>[];
   readonly rateLimitOn?: FakeRateLimitRule;
@@ -48,6 +60,10 @@ export function startFakeCapacitiesServer(
   const validToken = options.validToken ?? "cap-api-valid-test-token";
   const space = "space" in options ? options.space : SPACE_FIXTURE;
   const structures = "structures" in options ? options.structures : SPACE_STRUCTURES_FIXTURE;
+  const object = "object" in options ? options.object : OBJECT_FIXTURE;
+  const createdObject = "createdObject" in options ? options.createdObject : CREATED_OBJECT_FIXTURE;
+  const updatedObject = "updatedObject" in options ? options.updatedObject : UPDATED_OBJECT_FIXTURE;
+  const urlObject = "urlObject" in options ? options.urlObject : URL_OBJECT_FIXTURE;
   const searchResults =
     "searchResults" in options && options.searchResults !== undefined
       ? options.searchResults
@@ -93,6 +109,40 @@ export function startFakeCapacitiesServer(
 
       if (request.method === "GET" && url.pathname === "/space/structures") {
         return Response.json(structures);
+      }
+
+      if (request.method === "GET" && url.pathname === "/object") {
+        const id = url.searchParams.get("id");
+        if (id === null || id === "") {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing required query parameter: id." },
+            { status: 400 },
+          );
+        }
+        return Response.json(object);
+      }
+
+      if (request.method === "POST" && url.pathname === "/object") {
+        return Response.json(createdObject);
+      }
+
+      if (request.method === "PATCH" && url.pathname === "/object") {
+        return Response.json(updatedObject);
+      }
+
+      if (request.method === "DELETE" && url.pathname === "/object") {
+        const id = url.searchParams.get("id");
+        if (id === null || id === "") {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing required query parameter: id." },
+            { status: 400 },
+          );
+        }
+        return new Response("", { status: 200 });
+      }
+
+      if (request.method === "POST" && url.pathname === "/object/url") {
+        return Response.json(urlObject);
       }
 
       if (request.method === "POST" && url.pathname === "/objects/search") {

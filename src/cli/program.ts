@@ -195,9 +195,9 @@ function addOptionToCommand(command: Command, option: OptionMetadata): void {
     parts.push(`(env: ${option.env})`);
   }
   const description = parts.join(" ");
-  if (option.multiple === true) {
-    command.option(option.flags, description, (value: string, previous: string[] = []) => [
-      ...previous,
+  if (option.repeatable === true) {
+    command.option<string[]>(option.flags, description, (value, previous) => [
+      ...(previous ?? []),
       value,
     ]);
     return;
@@ -303,7 +303,6 @@ export async function runCli(options: {
         const dryRun = invocation.rawOptions.dryRun === true;
         const yes = invocation.rawOptions.yes === true;
 
-        let candidateInput: Record<string, unknown> = { ...invocation.rawArgs };
         const explicitFlagValues: Record<string, unknown> = {};
         const defaultedFlagValues: Record<string, unknown> = {};
         for (const optSpec of def.options ?? []) {
@@ -321,13 +320,25 @@ export async function runCli(options: {
           }
         }
 
-        if (def.acceptsData === true && typeof invocation.rawOptions.data === "string") {
-          const parsedBody = await readDataOption(
-            invocation.rawOptions.data,
-            runtime.stdin,
-            runtime.readFile,
-          );
-          candidateInput = mergeBody(parsedBody, {
+        const hasData = def.acceptsData === true && typeof invocation.rawOptions.data === "string";
+        const parsedData = hasData
+          ? await readDataOption(
+              invocation.rawOptions.data as string,
+              runtime.stdin,
+              runtime.readFile,
+            )
+          : undefined;
+
+        let candidateInput: Record<string, unknown>;
+        if (def.normalizeInput !== undefined) {
+          candidateInput = def.normalizeInput({
+            args: invocation.rawArgs,
+            flags: explicitFlagValues,
+            defaults: defaultedFlagValues,
+            ...(hasData && { data: parsedData }),
+          });
+        } else if (hasData) {
+          candidateInput = mergeBody(parsedData, {
             ...invocation.rawArgs,
             ...explicitFlagValues,
           });
@@ -339,7 +350,7 @@ export async function runCli(options: {
         } else {
           candidateInput = {
             ...defaultedFlagValues,
-            ...candidateInput,
+            ...invocation.rawArgs,
             ...explicitFlagValues,
           };
         }
@@ -365,10 +376,14 @@ export async function runCli(options: {
         }
 
         if (def.effect === "destructive" && !dryRun) {
+          const prompt =
+            typeof def.confirmPrompt === "function"
+              ? def.confirmPrompt(validatedInput)
+              : (def.confirmPrompt ?? `Proceed with ${CLI_NAME} ${commandName(def)}?`);
           await confirmDestructiveAction({
             yes,
             argv,
-            prompt: def.confirmPrompt ?? `Proceed with ${CLI_NAME} ${commandName(def)}?`,
+            prompt,
             stdin: runtime.stdin,
             stderr: runtime.stderr,
             programName: CLI_NAME,

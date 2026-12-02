@@ -10,10 +10,10 @@ export interface OptionMetadata {
   readonly name: string;
   readonly description: string;
   readonly type: "string" | "number" | "boolean";
+  /** When true, repeating the option collects values into an array. */
+  readonly repeatable?: boolean;
   readonly defaultValue?: string | number | boolean;
   readonly env?: string;
-  /** When true, repeating the option collects values into an array. */
-  readonly multiple?: boolean;
   /** Optional input/body field name when different from the Commander option name. */
   readonly field?: string;
 }

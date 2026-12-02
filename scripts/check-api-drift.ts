@@ -28,7 +28,7 @@ const baselineSchema = surfaceSchema.extend({
       .object({
         method: z.string(),
         path: z.string(),
-        fixture: z.string(),
+        fixture: z.string().nullable(),
       })
       .strict(),
   ),
@@ -37,9 +37,14 @@ const baselineSchema = surfaceSchema.extend({
 export type Surface = z.infer<typeof surfaceSchema>;
 const BASELINE_PATH = fileURLToPath(new URL("./api-sdk-baseline.json", import.meta.url));
 
-export const FIXTURE_BINDINGS: Record<string, string> = {
+export const FIXTURE_BINDINGS: Record<string, string | null> = {
   spaceGet: "SPACE_FIXTURE",
   spaceStructures: "SPACE_STRUCTURES_FIXTURE",
+  objectGet: "OBJECT_FIXTURE",
+  objectCreate: "CREATED_OBJECT_FIXTURE",
+  objectUpdate: "UPDATED_OBJECT_FIXTURE",
+  objectDelete: null,
+  objectCreateUrl: "URL_OBJECT_FIXTURE",
   objectsSearch: "OBJECT_SEARCH_FIXTURE",
   objectsByStructure: "OBJECT_LIST_FIXTURE",
   objectsByTag: "OBJECT_LIST_FIXTURE",
@@ -270,10 +275,10 @@ export async function readBaseline() {
 
 export function checkAlignment(input: {
   surface: Surface;
-  routes: Record<string, { method: string; path: string; responseSchema: z.ZodType }>;
+  routes: Record<string, { method: string; path: string; responseSchema: z.ZodType | undefined }>;
   sdk: Record<string, unknown>;
   fixtures: Record<string, unknown>;
-  bindings: Record<string, string>;
+  bindings: Record<string, string | null>;
   expectedRoutes: string[];
 }): string[] {
   const issues: string[] = [];
@@ -288,9 +293,11 @@ export function checkAlignment(input: {
     if (!Object.hasOwn(routes, name))
       issues.push(`fixture binding references missing CLI route ${name}`);
   }
-  const registeredFixtures = Object.values(bindings);
+  const registeredFixtures = new Set(
+    Object.values(bindings).filter((fixture): fixture is string => fixture !== null),
+  );
   for (const name of Object.keys(fixtures)) {
-    if (!registeredFixtures.includes(name))
+    if (!registeredFixtures.has(name))
       issues.push(`unregistered fixture ${name} in test/fixtures/api.ts`);
   }
   for (const [name, route] of Object.entries(routes)) {
@@ -299,21 +306,32 @@ export function checkAlignment(input: {
     if (!contract) issues.push(`${name}: ${key} is not in the SDK contract`);
     const schemaName = contract?.responseBody;
     if (contract && schemaName === null) {
-      issues.push(
-        `${name}: SDK ${key} declares no response body; a CLI response schema is unsupported`,
-      );
-    } else if (
+      if (route.responseSchema !== undefined) {
+        issues.push(
+          `${name}: SDK ${key} declares no response body; a CLI response schema is unsupported`,
+        );
+      }
+      if (!Object.hasOwn(bindings, name)) {
+        issues.push(`missing fixture binding for ${name}`);
+      } else if (bindings[name] !== null) {
+        issues.push(`${name}: SDK ${key} declares no response body; fixture binding must be null`);
+      }
+      continue;
+    }
+    if (
       schemaName &&
       (!Object.hasOwn(sdk, schemaName) || sdk[schemaName] !== route.responseSchema)
     ) {
       issues.push(`${name}: responseSchema must reference SDK ${schemaName} for ${key}`);
     }
-    const fixtureName = bindings[name];
-    if (!fixtureName) {
-      issues.push(`missing fixture binding for ${name}`);
+    const fixtureName = Object.hasOwn(bindings, name) ? bindings[name] : undefined;
+    if (typeof fixtureName !== "string" || fixtureName.length === 0) {
+      if (!Object.hasOwn(bindings, name) || route.responseSchema !== undefined || schemaName) {
+        issues.push(`missing fixture binding for ${name}`);
+      }
     } else if (!Object.hasOwn(fixtures, fixtureName)) {
       issues.push(`missing fixture ${fixtureName} for ${name}`);
-    } else {
+    } else if (route.responseSchema) {
       const result = route.responseSchema.safeParse(fixtures[fixtureName]);
       if (!result.success) {
         for (const issue of result.error.issues) {
@@ -372,7 +390,7 @@ async function main(): Promise<void> {
           cliRoutes: Object.fromEntries(
             Object.entries(API_ROUTES).map(([name, route]) => [
               name,
-              { method: route.method, path: route.path, fixture: FIXTURE_BINDINGS[name] },
+              { method: route.method, path: route.path, fixture: FIXTURE_BINDINGS[name] ?? null },
             ]),
           ),
         },

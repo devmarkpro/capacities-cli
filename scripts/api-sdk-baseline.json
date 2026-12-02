@@ -224,6 +224,31 @@
       "path": "/space/structures",
       "fixture": "SPACE_STRUCTURES_FIXTURE"
     },
+    "objectGet": {
+      "method": "GET",
+      "path": "/object",
+      "fixture": "OBJECT_FIXTURE"
+    },
+    "objectCreate": {
+      "method": "POST",
+      "path": "/object",
+      "fixture": "CREATED_OBJECT_FIXTURE"
+    },
+    "objectUpdate": {
+      "method": "PATCH",
+      "path": "/object",
+      "fixture": "UPDATED_OBJECT_FIXTURE"
+    },
+    "objectDelete": {
+      "method": "DELETE",
+      "path": "/object",
+      "fixture": null
+    },
+    "objectCreateUrl": {
+      "method": "POST",
+      "path": "/object/url",
+      "fixture": "URL_OBJECT_FIXTURE"
+    },
     "objectsSearch": {
       "method": "POST",
       "path": "/objects/search",

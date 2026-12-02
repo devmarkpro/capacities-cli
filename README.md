@@ -13,6 +13,7 @@ Available commands in this release:
 - `capacities auth login | logout | status` to verify, store and inspect your API token in the OS keychain.
 - `capacities space get` to read the space bound to the active token.
 - `capacities space structures` to list structures, property definitions and collections in the space.
+- `capacities object get | create | update | delete | create-url` to read, create, update, delete and capture Capacities objects.
 - `capacities objects search` to search objects by title and semantic meaning.
 - `capacities objects structure | tag | collection | time` to list object summaries with cursor pagination or `--all` NDJSON streaming.
 - `capacities schema [command...]` to print a deterministic JSON manifest of every command, its schemas, exit codes and error codes.

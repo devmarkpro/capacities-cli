@@ -194,7 +194,7 @@ const paginatedListFixture = defineCommand({
       field: "tags",
       description: "Repeatable tag filter.",
       type: "string",
-      multiple: true,
+      repeatable: true,
     },
     {
       flags: "--limit <n>",
@@ -597,6 +597,79 @@ describe("execution pipeline", () => {
     expect(rateLimitErr.code).toBe("rate_limited");
     expect(rateLimitErr.details.nextCursor).toBe("fail-429");
     expect(rateLimitErr.details.retryAfterSeconds).toBe(12);
+  });
+
+  test("repeatable options collect multiple values, omit when absent, and conflict with --data", async () => {
+    const seenPrompts: string[] = [];
+    const repeatableFixture = defineCommand({
+      path: ["item", "tag"],
+      summary: "Tag an item.",
+      description: "Attach one or more tags.",
+      effect: "destructive",
+      idempotent: true,
+      acceptsData: true,
+      options: [
+        {
+          flags: "--tag <value>",
+          name: "tag",
+          description: "Tag value (repeatable).",
+          type: "string",
+          repeatable: true,
+        },
+      ],
+      confirmPrompt: (input) => `Apply ${input.tag?.length ?? 0} tags?`,
+      examples: [
+        { command: "capacities item tag --tag a --tag b --yes", description: "Add tags." },
+      ],
+      input: z.object({ tag: z.array(z.string()).optional() }),
+      output: z.object({ changed: z.boolean(), tags: z.array(z.string()) }),
+      renderText: (data) => data.tags.join(", "),
+      run: async (input) => ({ changed: true, tags: input.tag ?? [] }),
+    });
+
+    const multiRun = createTestRuntime();
+    const multiCode = await runCli({
+      argv: ["item", "tag", "--tag", "one", "--tag", "two", "--yes"],
+      version: "0.1.0",
+      commands: [repeatableFixture],
+      runtime: multiRun.runtime,
+    });
+    expect(multiCode).toBe(ExitCode.Success);
+    expect(JSON.parse(multiRun.stdout())).toEqual({ changed: true, tags: ["one", "two"] });
+
+    const dataOnlyRun = createTestRuntime();
+    const dataOnlyCode = await runCli({
+      argv: ["item", "tag", "--data", '{"tag":["from-data"]}', "--yes"],
+      version: "0.1.0",
+      commands: [repeatableFixture],
+      runtime: dataOnlyRun.runtime,
+    });
+    expect(dataOnlyCode).toBe(ExitCode.Success);
+    expect(JSON.parse(dataOnlyRun.stdout())).toEqual({ changed: true, tags: ["from-data"] });
+
+    const conflictRun = createTestRuntime();
+    const conflictCode = await runCli({
+      argv: ["item", "tag", "--tag", "cli", "--data", '{"tag":["body"]}', "--yes"],
+      version: "0.1.0",
+      commands: [repeatableFixture],
+      runtime: conflictRun.runtime,
+    });
+    expect(conflictCode).toBe(ExitCode.Usage);
+    expect(JSON.parse(conflictRun.stderr()).error.message).toContain("tag");
+
+    const ttyRun = createTestRuntime({ stdinTTY: true, stderrTTY: true, stdinText: "y" });
+    ttyRun.runtime.stdin.readLine = async (prompt) => {
+      seenPrompts.push(prompt);
+      return "y";
+    };
+    const ttyCode = await runCli({
+      argv: ["item", "tag", "--tag", "one", "--tag", "two"],
+      version: "0.1.0",
+      commands: [repeatableFixture],
+      runtime: ttyRun.runtime,
+    });
+    expect(ttyCode).toBe(ExitCode.Success);
+    expect(seenPrompts).toEqual(["Apply 2 tags? [y/N] "]);
   });
 });
 

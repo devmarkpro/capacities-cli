@@ -222,7 +222,7 @@ export const objectsSearchCommand = defineCommand({
       field: "structureIds",
       description: "Filter results to a structure ID (repeatable, 1 to 25 items).",
       type: "string",
-      multiple: true,
+      repeatable: true,
     },
     {
       flags: "--limit <count>",
@@ -419,7 +419,7 @@ export const objectsTimeCommand = defineCommand({
       name: "structureId",
       description: "Optional structure ID filter (repeatable, 1 to 25 items).",
       type: "string",
-      multiple: true,
+      repeatable: true,
     },
     ...PAGINATION_OPTIONS,
   ],

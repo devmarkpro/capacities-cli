@@ -1,4 +1,5 @@
 import {
+  getObjectResponseSchema,
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
   listObjectsResponseSchema,
@@ -8,7 +9,7 @@ import type { z } from "zod";
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
-export interface ApiRoute<ResponseSchema extends z.ZodType> {
+export interface ApiRoute<ResponseSchema extends z.ZodType | undefined = z.ZodType | undefined> {
   readonly method: HttpMethod;
   readonly path: string;
   readonly responseSchema: ResponseSchema;
@@ -24,6 +25,31 @@ export const API_ROUTES = {
     method: "GET",
     path: "/space/structures",
     responseSchema: getSpaceStructuresResponseSchema,
+  },
+  objectGet: {
+    method: "GET",
+    path: "/object",
+    responseSchema: getObjectResponseSchema,
+  },
+  objectCreate: {
+    method: "POST",
+    path: "/object",
+    responseSchema: getObjectResponseSchema,
+  },
+  objectUpdate: {
+    method: "PATCH",
+    path: "/object",
+    responseSchema: getObjectResponseSchema,
+  },
+  objectDelete: {
+    method: "DELETE",
+    path: "/object",
+    responseSchema: undefined,
+  },
+  objectCreateUrl: {
+    method: "POST",
+    path: "/object/url",
+    responseSchema: getObjectResponseSchema,
   },
   objectsSearch: {
     method: "POST",
@@ -50,6 +76,6 @@ export const API_ROUTES = {
     path: "/objects/time",
     responseSchema: listObjectsResponseSchema,
   },
-} as const satisfies Record<string, ApiRoute<z.ZodType>>;
+} as const satisfies Record<string, ApiRoute>;
 
 export type ApiRouteName = keyof typeof API_ROUTES;
