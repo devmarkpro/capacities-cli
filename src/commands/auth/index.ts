@@ -1,3 +1,4 @@
+import { getSpaceResponseSchema } from "@capacities/api";
 import { z } from "zod";
 import { CapacitiesHttpClient, resolveApiBaseUrl } from "../../api/client";
 import { API_ROUTES } from "../../api/routes";
@@ -14,9 +15,9 @@ import { CLI_VERSION } from "../../version";
 
 const AUTH_LOGIN_STDIN_IDLE_TIMEOUT_MS = 5_000;
 
-const spaceSummarySchema = z.object({
-  id: z.string(),
-  title: z.string(),
+const spaceSummarySchema = getSpaceResponseSchema.pick({
+  id: true,
+  title: true,
 });
 
 const authLoginOutputSchema = z.object({

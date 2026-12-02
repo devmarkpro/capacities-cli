@@ -56,8 +56,13 @@ Within a major version, fields SHALL only be added, never renamed, retyped or re
 - **THEN** standard output parses as exactly one JSON value
 
 #### Scenario: Output matches the declared schema
-- **WHEN** any command succeeds in `json` mode
+- **WHEN** any command succeeds in `json` mode without a `response_schema_mismatch` warning
 - **THEN** its output validates against the output schema that `capacities schema <command>` reports for it
+
+#### Scenario: API response schema mismatch passes raw data through with a warning
+- **WHEN** the Capacities API returns valid JSON that does not match the bundled SDK response schema
+- **THEN** the CLI emits a `response_schema_mismatch` warning to standard error
+- **AND** writes the raw JSON response to standard output so a newer API field does not break the caller
 
 ### Requirement: Mutation results report whether anything changed
 A command that can modify data SHALL include a boolean `changed` field in its JSON result.

@@ -186,22 +186,28 @@ describe("authentication (in-process with MemoryTokenStore)", () => {
     expect(warningLine.warning.message).toContain("CAPACITIES_API_TOKEN");
   });
 
-  test("auth login rejects malformed /space response with api_error and stores nothing", async () => {
-    const server = startServer({ space: null });
-    const store = new MemoryTokenStore();
-    const ctx = createInProcessRuntime({
-      env: { CAPACITIES_API_URL: server.url },
-      stdinText: server.validToken,
-      tokenStore: store,
-    });
+  test("auth login rejects malformed or non-UUID /space response with api_error and stores nothing", async () => {
+    for (const badSpace of [
+      null,
+      { id: "", title: "Unexpected service" },
+      { id: "not-a-uuid", title: "Bad" },
+    ]) {
+      const server = startServer({ space: badSpace });
+      const store = new MemoryTokenStore();
+      const ctx = createInProcessRuntime({
+        env: { CAPACITIES_API_URL: server.url },
+        stdinText: server.validToken,
+        tokenStore: store,
+      });
 
-    const code = await runCli(["auth", "login", "--json"], ctx.runtime);
+      const code = await runCli(["auth", "login", "--json"], ctx.runtime);
 
-    expect(code).toBe(ExitCode.General);
-    expect(ctx.stdout()).toBe("");
-    expect(await store.get()).toBeUndefined();
-    const lastLine = ctx.stderr().trim().split("\n").at(-1) ?? "";
-    expect(JSON.parse(lastLine).error.code).toBe("api_error");
+      expect(code).toBe(ExitCode.General);
+      expect(ctx.stdout()).toBe("");
+      expect(await store.get()).toBeUndefined();
+      const lastLine = ctx.stderr().trim().split("\n").at(-1) ?? "";
+      expect(JSON.parse(lastLine).error.code).toBe("api_error");
+    }
   });
 
   test("auth login rejects invalid token without storing it (not_authenticated, exit 3)", async () => {
@@ -379,6 +385,71 @@ describe("authentication subprocess rules", () => {
       env: {
         CAPACITIES_API_URL: server.url,
       },
+    });
+
+    expect(result.exitCode).toBe(ExitCode.General);
+    expect(result.stdout).toBe("");
+    const parsed = JSON.parse(result.stderr);
+    expect(parsed.error.code).toBe("keychain_unavailable");
+    expect(parsed.error.hint).toContain("CAPACITIES_API_TOKEN");
+  });
+
+  test("auth status succeeds, rejects invalid/missing tokens, and rejects malformed /space in subprocess", async () => {
+    const server = startServer();
+
+    const ok = await runCliSubprocess({
+      argv: ["auth", "status", "--json"],
+      env: {
+        CAPACITIES_API_URL: server.url,
+        CAPACITIES_API_TOKEN: server.validToken,
+      },
+    });
+    expect(ok.exitCode).toBe(ExitCode.Success);
+    expect(ok.stderr).toBe("");
+    expect(JSON.parse(ok.stdout)).toEqual({
+      source: "env",
+      space: { id: SPACE_FIXTURE.id, title: SPACE_FIXTURE.title },
+    });
+
+    const invalid = await runCliSubprocess({
+      argv: ["auth", "status", "--json"],
+      env: {
+        CAPACITIES_API_URL: server.url,
+        CAPACITIES_API_TOKEN: "cap-api-bad-subproc-token",
+      },
+    });
+    expect(invalid.exitCode).toBe(ExitCode.Auth);
+    expect(invalid.stdout).toBe("");
+    expect(invalid.stderr).not.toContain("bad-subproc-token");
+    expect(JSON.parse(invalid.stderr).error.code).toBe("not_authenticated");
+
+    const missing = await runCliSubprocess({
+      argv: ["auth", "status", "--json"],
+      env: {
+        CAPACITIES_API_URL: server.url,
+      },
+    });
+    expect(missing.exitCode).toBe(ExitCode.Auth);
+    expect(missing.stdout).toBe("");
+    expect(JSON.parse(missing.stderr).error.code).toBe("auth_required");
+
+    const badServer = startServer({ space: { id: "not-a-uuid", title: "Unexpected" } });
+    const malformed = await runCliSubprocess({
+      argv: ["auth", "status", "--json"],
+      env: {
+        CAPACITIES_API_URL: badServer.url,
+        CAPACITIES_API_TOKEN: badServer.validToken,
+      },
+    });
+    expect(malformed.exitCode).toBe(ExitCode.General);
+    expect(malformed.stdout).toBe("");
+    const lastLine = malformed.stderr.trim().split("\n").at(-1) ?? "";
+    expect(JSON.parse(lastLine).error.code).toBe("api_error");
+  });
+
+  test("auth logout reports keychain_unavailable when keychain is disabled in subprocess", async () => {
+    const result = await runCliSubprocess({
+      argv: ["auth", "logout", "--json"],
     });
 
     expect(result.exitCode).toBe(ExitCode.General);

@@ -158,6 +158,27 @@ describe("space commands (subprocess e2e)", () => {
     expect(parsed.error.retryable).toBeFalse();
   });
 
+  test("space get returns raw JSON with response_schema_mismatch warning in JSON mode", async () => {
+    const server = startServer({
+      space: { id: "not-a-uuid", title: "Future Space", extraField: 42 },
+    });
+    const result = await runCliSubprocess({
+      argv: ["space", "get", "--json"],
+      env: {
+        CAPACITIES_API_URL: server.url,
+        CAPACITIES_API_TOKEN: server.validToken,
+      },
+    });
+
+    expect(result.exitCode).toBe(ExitCode.Success);
+    expect(JSON.parse(result.stderr).warning.code).toBe("response_schema_mismatch");
+    expect(JSON.parse(result.stdout)).toEqual({
+      id: "not-a-uuid",
+      title: "Future Space",
+      extraField: 42,
+    });
+  });
+
   test("space get returns null space JSON if server sends null (warns response_schema_mismatch)", async () => {
     const server = startServer({
       handler: (_req, url) => (url.pathname === "/space" ? Response.json(null) : undefined),

@@ -1,5 +1,7 @@
 # Proposal
 
+GitHub Issue: #1
+
 ## Why
 
 Capacities has a public HTTP API and an official TypeScript SDK (`@capacities/api`), but no command line interface.
