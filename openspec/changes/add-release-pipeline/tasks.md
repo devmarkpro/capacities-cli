@@ -17,7 +17,7 @@
 ## 3. Integration and review
 
 - [x] 3.1 Run `bun run check` and `bun run test:binary`; verify local release build, smoke, and checksum scripts and record their results.
-- [ ] 3.2 Run the read-only `pr-reviewer` in fresh context against issue #11 and the branch diff; resolve all blocking and medium findings.
+- [x] 3.2 Run the read-only `pr-reviewer` in fresh context against issue #11 and the branch diff; resolve all blocking and medium findings.
 - [ ] 3.3 Open the Conventional Commits PR with `Closes #11`, the full template and accurate AI disclosure; wait for all CI checks, including the five-target dry run, to pass.
 
 ## Workflow follow-up
@@ -35,5 +35,6 @@
 - The workflow's publication shell was executed with a fake `gh` boundary for stable, prerelease, existing-release, notes-failure, and create-failure scenarios; all five assertions passed without GitHub writes.
 - Review identified a fail-open release lookup; a committed regression test reproduced it, and publication now requires a successful paginated listing before any write.
 - After the review fix, `bun run check` passed 230 tests, `bun run test:binary` passed 37 e2e tests, and Actionlint passed.
+- `pr-reviewer` approved `47f43ae` with no remaining findings after independently rerunning `bun run check`.
 - Local cross-compilation could not download Bun's Intel macOS runtime (`ConnectionClosed`); native execution for all five platforms is checked by PR CI.
 - Bytecode compilation was evaluated and rejected as documented in `design.md`.
