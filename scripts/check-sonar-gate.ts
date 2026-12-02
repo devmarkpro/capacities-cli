@@ -341,38 +341,65 @@ export async function verifySonarCloudGate(options: {
   return { projectKey: metadata.projectKey, scope, metrics };
 }
 
-if (import.meta.main) {
+export interface RunSonarGateCliOptions {
+  readonly cwd?: string;
+  readonly argv?: readonly string[];
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly fetchFn?: FetchFn;
+  readonly log?: (line: string) => void;
+  readonly error?: (line: string) => void;
+}
+
+export async function runSonarGateCli(options: RunSonarGateCliOptions = {}): Promise<number> {
+  const cwd = options.cwd ?? process.cwd();
+  const argv = options.argv ?? process.argv;
+  const env = options.env ?? process.env;
+  const log = options.log ?? console.log;
+  const logError = options.error ?? console.error;
+
   try {
-    const lcovPath = resolve("coverage/lcov.info");
+    const lcovPath = resolve(cwd, "coverage/lcov.info");
     const lcovFile = Bun.file(lcovPath);
     if (!(await lcovFile.exists())) {
       throw new Error("Missing coverage/lcov.info. Run `bun run test:coverage` first.");
     }
     const lcovText = await lcovFile.text();
-    const lcovSummary = parseLcovLineCoverage(lcovText);
+    const lcovSummary = parseLcovLineCoverage(lcovText, { cwd });
     assertMinimumLineCoverage(lcovSummary);
-    console.log(
+    log(
       `LCOV coverage check passed: ${lcovSummary.percent.toFixed(2)}% (${lcovSummary.coveredLines}/${lcovSummary.totalLines} lines across ${lcovSummary.files} source files).`,
     );
 
-    if (process.argv.includes("--sonar")) {
-      const reportTaskPath = resolve(".scannerwork/report-task.txt");
-      const reportTaskText = await Bun.file(reportTaskPath).text();
+    if (argv.includes("--sonar")) {
+      const reportTaskPath = resolve(cwd, ".scannerwork/report-task.txt");
+      const reportTaskFile = Bun.file(reportTaskPath);
+      if (!(await reportTaskFile.exists())) {
+        throw new Error(
+          "Missing .scannerwork/report-task.txt. Run SonarQube Scan before `--sonar`.",
+        );
+      }
+      const reportTaskText = await reportTaskFile.text();
       const result = await verifySonarCloudGate({
         reportTaskText,
-        token: process.env.SONAR_TOKEN ?? "",
-        env: process.env,
+        token: env.SONAR_TOKEN ?? "",
+        env,
+        ...(options.fetchFn === undefined ? {} : { fetchFn: options.fetchFn }),
       });
       const newIssues = result.metrics.get("new_violations");
       const totalIssues = result.metrics.get("violations");
       const newCov = result.metrics.get("new_coverage");
       const totalCov = result.metrics.get("coverage");
-      console.log(
+      log(
         `SonarCloud strict gate passed for ${result.projectKey}: new_violations=${newIssues ?? "n/a"}, violations=${totalIssues ?? "n/a"}, new_coverage=${newCov ?? "n/a"}%, coverage=${totalCov ?? "n/a"}%.`,
       );
     }
+    return 0;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    process.exitCode = 1;
+    logError(error instanceof Error ? error.message : String(error));
+    return 1;
   }
+}
+
+if (import.meta.main) {
+  process.exitCode = await runSonarGateCli();
 }

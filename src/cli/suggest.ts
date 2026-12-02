@@ -1,3 +1,5 @@
+import { compareCodeUnits } from "../core/compare";
+
 /** Computes Levenshtein edit distance between two strings. */
 export function editDistance(left: string, right: string): number {
   const a = left.toLowerCase();
@@ -45,9 +47,7 @@ export function suggestClosest(target: string, candidates: readonly string[], li
     .sort((left, right) => {
       if (left.distance !== right.distance) return left.distance - right.distance;
       if (left.prefixMatch !== right.prefixMatch) return left.prefixMatch ? -1 : 1;
-      if (left.candidate < right.candidate) return -1;
-      if (left.candidate > right.candidate) return 1;
-      return 0;
+      return compareCodeUnits(left.candidate, right.candidate);
     });
 
   return scored.slice(0, limit).map((entry) => entry.candidate);

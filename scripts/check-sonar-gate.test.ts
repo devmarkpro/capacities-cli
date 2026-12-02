@@ -10,6 +10,7 @@ import {
   parseLcovLineCoverage,
   parseReportTaskMetadata,
   resolveSonarScope,
+  runSonarGateCli,
   verifySonarCloudGate,
 } from "./check-sonar-gate";
 
@@ -281,24 +282,10 @@ describe("SonarCloud measures verification", () => {
     ).rejects.toThrow("SONAR_TOKEN is required");
   });
 
-  test("CLI handles missing LCOV, checks thresholds in cwd, and enforces SONAR_TOKEN with --sonar", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "capacities-sonar-gate-"));
-    const childEnv = { ...process.env };
-    delete childEnv.SONAR_TOKEN;
+  test("CLI subprocess smoke check passes for threshold in cwd", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "capacities-sonar-gate-smoke-"));
 
     try {
-      const missing = Bun.spawnSync(
-        [process.execPath, join(import.meta.dir, "check-sonar-gate.ts")],
-        {
-          cwd: dir,
-          env: childEnv,
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
-      expect(missing.exitCode).toBe(1);
-      expect(missing.stderr.toString()).toContain("Run `bun run test:coverage` first.");
-
       await mkdir(join(dir, "coverage"), { recursive: true });
       await writeFile(
         join(dir, "coverage", "lcov.info"),
@@ -320,49 +307,133 @@ describe("SonarCloud measures verification", () => {
       );
       const ok = Bun.spawnSync([process.execPath, join(import.meta.dir, "check-sonar-gate.ts")], {
         cwd: dir,
-        env: childEnv,
+        env: { ...process.env },
         stdout: "pipe",
         stderr: "pipe",
       });
       expect(ok.exitCode).toBe(0);
       expect(ok.stdout.toString()).toContain("90.00%");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("runSonarGateCli validates local LCOV, --sonar preconditions, and SonarCloud pass/fail paths", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "capacities-sonar-gate-cli-"));
+
+    const runCli = async (
+      argv: string[],
+      env: Record<string, string | undefined>,
+      fetchFn?: FetchFn,
+    ) => {
+      const logs: string[] = [];
+      const errors: string[] = [];
+      const exitCode = await runSonarGateCli({
+        cwd: dir,
+        argv,
+        env,
+        ...(fetchFn === undefined ? {} : { fetchFn }),
+        log: (line) => logs.push(line),
+        error: (line) => errors.push(line),
+      });
+      return { exitCode, logs, errors };
+    };
+
+    try {
+      const missingLcov = await runCli(["bun", "script"], {});
+      expect(missingLcov.exitCode).toBe(1);
+      expect(missingLcov.errors[0]).toContain("Run `bun run test:coverage` first.");
+
+      await mkdir(join(dir, "coverage"), { recursive: true });
+      await writeFile(
+        join(dir, "coverage", "lcov.info"),
+        [
+          "SF:src/core/sample.ts",
+          "DA:1,1",
+          "DA:2,1",
+          "DA:3,1",
+          "DA:4,1",
+          "DA:5,1",
+          "DA:6,1",
+          "DA:7,1",
+          "DA:8,1",
+          "DA:9,1",
+          "DA:10,0",
+          "end_of_record",
+        ].join("\n"),
+        "utf8",
+      );
+      const passingLcov = await runCli(["bun", "script"], {});
+      expect(passingLcov.exitCode).toBe(0);
+      expect(passingLcov.logs[0]).toContain("90.00%");
+      expect(passingLcov.errors).toEqual([]);
 
       await writeFile(
         join(dir, "coverage", "lcov.info"),
         ["SF:src/core/sample.ts", "DA:1,1", "DA:2,0", "end_of_record"].join("\n"),
         "utf8",
       );
-      const fail = Bun.spawnSync([process.execPath, join(import.meta.dir, "check-sonar-gate.ts")], {
-        cwd: dir,
-        env: childEnv,
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      expect(fail.exitCode).toBe(1);
-      expect(fail.stderr.toString()).toContain("below required 90%");
+      const failingLcov = await runCli(["bun", "script"], {});
+      expect(failingLcov.exitCode).toBe(1);
+      expect(failingLcov.errors[0]).toContain("below required 90%");
 
       await writeFile(
         join(dir, "coverage", "lcov.info"),
         ["SF:src/core/sample.ts", "DA:1,1", "end_of_record"].join("\n"),
         "utf8",
       );
+      const missingReport = await runCli(["bun", "script", "--sonar"], {});
+      expect(missingReport.exitCode).toBe(1);
+      expect(missingReport.errors[0]).toContain("Missing .scannerwork/report-task.txt");
+
       await mkdir(join(dir, ".scannerwork"), { recursive: true });
       await writeFile(
         join(dir, ".scannerwork", "report-task.txt"),
         "projectKey=devmarkpro_capacities-cli\nserverUrl=https://sonarcloud.io\n",
         "utf8",
       );
-      const missingToken = Bun.spawnSync(
-        [process.execPath, join(import.meta.dir, "check-sonar-gate.ts"), "--sonar"],
-        {
-          cwd: dir,
-          env: childEnv,
-          stdout: "pipe",
-          stderr: "pipe",
-        },
-      );
+      const missingToken = await runCli(["bun", "script", "--sonar"], {});
       expect(missingToken.exitCode).toBe(1);
-      expect(missingToken.stderr.toString()).toContain("SONAR_TOKEN is required");
+      expect(missingToken.errors[0]).toContain("SONAR_TOKEN is required");
+
+      const prPass = await runCli(
+        ["bun", "script", "--sonar"],
+        { SONAR_TOKEN: "sonar_test_token", GITHUB_REF: "refs/pull/26/merge" },
+        async () =>
+          Response.json({
+            component: {
+              measures: [
+                { metric: "new_violations", period: { value: "0" } },
+                { metric: "violations", value: "0" },
+                { metric: "new_coverage", period: { value: "95.5" } },
+                { metric: "new_lines_to_cover", period: { value: "40" } },
+                { metric: "coverage", value: "94.2" },
+              ],
+            },
+          }),
+      );
+      expect(prPass.exitCode).toBe(0);
+      expect(prPass.logs[1]).toBe(
+        "SonarCloud strict gate passed for devmarkpro_capacities-cli: new_violations=0, violations=0, new_coverage=95.5%, coverage=94.2%.",
+      );
+
+      const branchOmittedOptional = await runCli(
+        ["bun", "script", "--sonar"],
+        { SONAR_TOKEN: "sonar_test_token", GITHUB_REF_NAME: "main" },
+        async () =>
+          Response.json({
+            component: {
+              measures: [
+                { metric: "violations", value: "0" },
+                { metric: "new_lines_to_cover", period: { value: "0" } },
+              ],
+            },
+          }),
+      );
+      expect(branchOmittedOptional.exitCode).toBe(0);
+      expect(branchOmittedOptional.logs[1]).toBe(
+        "SonarCloud strict gate passed for devmarkpro_capacities-cli: new_violations=n/a, violations=0, new_coverage=n/a%, coverage=n/a%.",
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
