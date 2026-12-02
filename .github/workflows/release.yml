@@ -180,7 +180,9 @@ jobs:
         run: sha256sum --check checksums.txt
       - name: Generate changelog and publish complete release
         run: |
-          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+          # A successful, paginated listing includes drafts. Any lookup error must abort.
+          existing_tags="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$RELEASE_TAG" <<< "$existing_tags"; then
             echo '::error::Release already exists. Inspect it before retrying.'
             exit 1
           fi

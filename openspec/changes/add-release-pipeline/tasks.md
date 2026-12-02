@@ -27,11 +27,13 @@
 
 ## Verification evidence
 
-- `bun run check`: 223 tests passed, with lint, types, registry, and strict OpenSpec checks passing.
+- Initial `bun run check`: 223 tests passed, with lint, types, registry, and strict OpenSpec checks passing.
 - `bun run test:binary`: 37 compiled-binary e2e tests passed.
 - Local `v0.1.0-rc.1` ARM64 macOS release build and smoke: offline checks and 37 e2e tests passed.
 - Checksum CLI tests generated and verified a complete five-file fixture, then rejected tampering; missing, empty, and unexpected files were also rejected.
 - Actionlint 1.7.12 passed, including ShellCheck.
 - The workflow's publication shell was executed with a fake `gh` boundary for stable, prerelease, existing-release, notes-failure, and create-failure scenarios; all five assertions passed without GitHub writes.
+- Review identified a fail-open release lookup; a committed regression test reproduced it, and publication now requires a successful paginated listing before any write.
+- After the review fix, `bun run check` passed 230 tests, `bun run test:binary` passed 37 e2e tests, and Actionlint passed.
 - Local cross-compilation could not download Bun's Intel macOS runtime (`ConnectionClosed`); native execution for all five platforms is checked by PR CI.
 - Bytecode compilation was evaluated and rejected as documented in `design.md`.

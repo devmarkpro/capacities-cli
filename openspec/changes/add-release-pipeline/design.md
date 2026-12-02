@@ -66,6 +66,7 @@ A collection job requires exactly the five non-empty regular files, generates fi
 An attestation job consumes that set and signs the subjects from the checksum manifest using GitHub OIDC.
 A separate publication job downloads the same set, verifies checksums, generates notes, and creates a draft release with all assets before making it public.
 An existing release is an error rather than permission to replace assets; a failed draft needs maintainer inspection before retry.
+Publication first lists every release, including drafts, and aborts if that lookup fails or the tag already exists.
 Prereleases explicitly use `--prerelease` and never become the latest stable release.
 
 Workflow-level permissions are empty.

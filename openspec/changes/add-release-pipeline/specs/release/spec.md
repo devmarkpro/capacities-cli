@@ -71,6 +71,10 @@ Publication SHALL wait for successful attestation and SHALL NOT overwrite an exi
 - **WHEN** publication is retried for a tag with an existing release
 - **THEN** it fails without replacing existing assets
 
+#### Scenario: Existing draft or unavailable release lookup
+- **WHEN** the tag already has a draft release or the release lookup fails
+- **THEN** publication fails before creating or editing a release
+
 ### Requirement: Automated release history
 Release notes and the release's `CHANGELOG.md` asset SHALL be generated from GitHub's release-notes API.
 Maintainers SHALL NOT hand-edit `CHANGELOG.md`.
