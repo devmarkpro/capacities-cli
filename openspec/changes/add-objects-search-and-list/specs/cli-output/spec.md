@@ -23,6 +23,30 @@ When a streaming `--all` command fails after emitting earlier pages, already-emi
 - **THEN** the previously emitted NDJSON items remain intact on standard output
 - **AND** the structured error is written to standard error with the failure's semantic exit code
 
+### Requirement: Stable JSON result contract
+In `json` mode a command SHALL write exactly one JSON document followed by a newline.
+Field names SHALL be camelCase and match the Capacities API where the data comes from the API.
+Within a major version, fields SHALL only be added, never renamed, retyped or removed.
+When streaming paginated results with `--all`, a page whose response does not match the bundled SDK schema SHALL emit a `response_schema_mismatch` warning to standard error and fail closed with `api_error` (exit code 1) rather than emitting an unverified raw envelope into the NDJSON stream.
+
+#### Scenario: Single JSON document
+- **WHEN** `capacities space get --json` succeeds
+- **THEN** standard output parses as exactly one JSON value
+
+#### Scenario: Output matches the declared schema
+- **WHEN** any command succeeds in `json` mode without a `response_schema_mismatch` warning
+- **THEN** its output validates against the output schema that `capacities schema <command>` reports for it
+
+#### Scenario: API response schema mismatch passes raw data through with a warning
+- **WHEN** a non-streaming command receives valid JSON from the Capacities API that does not match the bundled SDK response schema
+- **THEN** the CLI emits a `response_schema_mismatch` warning to standard error
+- **AND** writes the raw JSON response to standard output so a newer API field does not break the caller
+
+#### Scenario: API response schema mismatch during --all fails closed
+- **WHEN** a paginated command running with `--all` receives a page that does not match the bundled SDK response schema
+- **THEN** the CLI emits a `response_schema_mismatch` warning followed by an `api_error` error on standard error and exits with code 1
+- **AND** any NDJSON items emitted from earlier valid pages remain intact on standard output while no further page requests are sent
+
 ### Requirement: Paginated list results
 A command that returns a paginated collection SHALL return a JSON object with an `items` array and a `nextCursor` field, which is `null` on the last page.
 Such a command SHALL accept `--cursor <cursor>` to continue from a previous page and `--all` to fetch every page.

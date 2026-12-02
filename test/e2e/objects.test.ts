@@ -478,6 +478,72 @@ describe("objects structure / tag / collection (subprocess e2e)", () => {
     expect(err.details.hasMore).toBeTrue();
     expect(err.details.nextCursor).toBeNull();
   });
+
+  test("--all fails closed with response_schema_mismatch warning then api_error on malformed first page", async () => {
+    const server = startServer({
+      handler: (_req, url) =>
+        url.pathname === "/objects/structure"
+          ? Response.json({ unexpected: true, results: "not-an-array" })
+          : undefined,
+    });
+
+    const res = await runCliSubprocess({
+      argv: ["objects", "structure", "RootPage", "--all"],
+      env: authEnv(server),
+    });
+
+    expect(res.exitCode).toBe(ExitCode.General);
+    expect(res.stdout).toBe("");
+    expect(server.requests).toHaveLength(1);
+    const stderrLines = res.stderr
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(stderrLines).toHaveLength(2);
+    expect(stderrLines[0].warning.code).toBe("response_schema_mismatch");
+    expect(stderrLines[1].error.code).toBe("api_error");
+    expect(stderrLines[1].error.exitCode).toBe(ExitCode.General);
+  });
+
+  test("--all fails closed on malformed subsequent page, preserving earlier NDJSON items and sending no further requests", async () => {
+    const server = startServer({
+      handler: (_req, url) => {
+        if (
+          url.pathname === "/objects/structure" &&
+          url.searchParams.get("cursor") === CURSOR_PAGE_2
+        ) {
+          return Response.json({
+            results: [{ id: "not-a-uuid", structureId: "RootPage", title: "Malformed" }],
+            nextCursor: CURSOR_PAGE_3,
+            hasMore: true,
+          });
+        }
+        return undefined;
+      },
+    });
+
+    const res = await runCliSubprocess({
+      argv: ["objects", "structure", "RootPage", "--all"],
+      env: authEnv(server),
+    });
+
+    expect(res.exitCode).toBe(ExitCode.General);
+    expect(server.requests).toHaveLength(2);
+    const emittedLines = res.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(emittedLines).toEqual(OBJECT_LIST_PAGES_FIXTURE[0]?.results ?? []);
+
+    const stderrLines = res.stderr
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(stderrLines).toHaveLength(2);
+    expect(stderrLines[0].warning.code).toBe("response_schema_mismatch");
+    expect(stderrLines[1].error.code).toBe("api_error");
+    expect(stderrLines[1].error.exitCode).toBe(ExitCode.General);
+  });
 });
 
 describe("objects time (subprocess e2e)", () => {
