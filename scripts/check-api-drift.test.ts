@@ -51,7 +51,7 @@ describe("SDK surface extraction", () => {
     ["absent contract", bundle.replace("publicApiContract", "otherContract")],
     ["empty contract", bundle.replace(/ {6}get: defineContract\(\{[\s\S]*? {6}\}\)/, "")],
     ["unknown method", bundle.replace("get: defineContract", "fetch: defineContract")],
-    ["unrecognized invocation", bundle.replace("get: defineContract({", "get: defineContract ( {")],
+    ["unrecognized invocation", bundle.replace("get: defineContract({", "get: makeContract({")],
     ["missing schema field", bundle.replace("        responseBody: getSpaceResponseSchema,\n", "")],
     [
       "unsupported schema expression",
@@ -59,6 +59,13 @@ describe("SDK surface extraction", () => {
     ],
   ])("rejects %s rather than claiming no drift", (_name, source) => {
     expect(() => extractSurface(source, declarations, "1.2.0")).toThrow("SDK extraction failed");
+  });
+
+  test("recognizes complete inline contract definitions despite harmless spacing changes", () => {
+    const spaced = bundle.replace("get: defineContract({", "get: defineContract ( {");
+    expect(extractSurface(spaced, declarations, "1.2.0").routes).toEqual(
+      extractSurface(bundle, declarations, "1.2.0").routes,
+    );
   });
 
   test("rejects mismatched declaration and runtime API versions", () => {
@@ -150,6 +157,17 @@ describe("SDK surface extraction", () => {
       declarations,
       "1.2.1",
     );
+    expect(compareSurfaces(before, after).join("\n")).toContain(
+      "changed schema getSpaceResponseSchema",
+    );
+  });
+
+  test("fingerprints every merged declaration sharing an identifier", () => {
+    const shared = "type Foo = { id: string };\ndeclare const Foo: z.ZodType<Foo>;\n";
+    const types =
+      shared + declarations.replace("z.ZodObject<{ id: z.ZodString; }>", "z.ZodType<Foo>");
+    const before = extractSurface(bundle, types, "1.2.0");
+    const after = extractSurface(bundle, types.replace("id: string", "id: number"), "1.2.1");
     expect(compareSurfaces(before, after).join("\n")).toContain(
       "changed schema getSpaceResponseSchema",
     );
@@ -277,5 +295,23 @@ describe("repository SDK alignment", () => {
         sdk: { ...sdk, PUBLIC_API_VERSION: "2.0.0" },
       }).join("\n"),
     ).toContain("PUBLIC_API_VERSION");
+  });
+
+  test("rejects a CLI response schema on an SDK route with no response body", async () => {
+    const input = await inputs();
+    const issues = checkAlignment({
+      ...input,
+      routes: {
+        objectDelete: {
+          method: "DELETE",
+          path: "/object",
+          responseSchema: sdk.getSpaceResponseSchema,
+        },
+      },
+      expectedRoutes: ["objectDelete"],
+      bindings: { objectDelete: "SPACE_FIXTURE" },
+      fixtures: { SPACE_FIXTURE: fixtures.SPACE_FIXTURE },
+    });
+    expect(issues.join("\n")).toContain("no response body");
   });
 });

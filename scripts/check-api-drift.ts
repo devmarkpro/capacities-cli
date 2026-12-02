@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { extractContractRoutes, sdkExtractionError as extractionError } from "./api-sdk-contract";
 
 const routeSchema = z
   .object({
@@ -45,16 +46,13 @@ function hash(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function extractionError(detail: string): never {
-  throw new Error(
-    `SDK extraction failed: ${detail}. Review the SDK bundle and update the adapter.`,
-  );
-}
-
 function collectDefinitions(source: string, pattern: RegExp): Map<string, string> {
   const definitions = new Map<string, string>();
   for (const match of source.matchAll(pattern)) {
-    if (match[1]) definitions.set(match[1], match[0].trim());
+    if (match[1]) {
+      const previous = definitions.get(match[1]);
+      definitions.set(match[1], previous ? `${previous}\n${match[0].trim()}` : match[0].trim());
+    }
   }
   return definitions;
 }
@@ -81,6 +79,33 @@ function fingerprintDefinition(name: string, definitions: Map<string, string>): 
 }
 
 export function extractSurface(source: string, declarations: string, version: string): Surface {
+  const scan = (input: string, loader: "js" | "ts") => {
+    try {
+      return new Bun.Transpiler({ loader }).scan(input);
+    } catch {
+      return extractionError("invalid SDK module syntax");
+    }
+  };
+  const runtimeScan = scan(source, "js");
+  const typeScan = scan(declarations, "ts");
+  const commentSpace = String.raw`(?:\s|/\*[\s\S]*?\*/|//[^\n]*(?:\n|$))*`;
+  const dynamicImport = new RegExp(String.raw`\b(?:import|require)${commentSpace}\(`);
+  const typeSpecifiers = [
+    ...declarations.matchAll(new RegExp(String.raw`\bfrom${commentSpace}(["'])([^"']+)\1`, "g")),
+  ];
+  if (
+    [...runtimeScan.imports, ...typeScan.imports].some(
+      (entry) => entry.kind !== "import-statement" || entry.path !== "zod",
+    ) ||
+    typeSpecifiers.some((entry) => entry[2] !== "zod") ||
+    dynamicImport.test(source) ||
+    dynamicImport.test(declarations) ||
+    /^\s*\/\/\/\s*<reference\b/m.test(declarations)
+  ) {
+    extractionError(
+      "only bundled SDK files importing zod are supported; imported chunks or references require an adapter update",
+    );
+  }
   const apiVersion = source.match(/^(?:var|const) PUBLIC_API_VERSION = "([^"]+)";$/m)?.[1];
   const declaredVersion = declarations.match(
     /^declare const PUBLIC_API_VERSION = "([^"]+)";$/m,
@@ -88,54 +113,27 @@ export function extractSurface(source: string, declarations: string, version: st
   if (!apiVersion || apiVersion !== declaredVersion) {
     extractionError("PUBLIC_API_VERSION is missing or differs between runtime and declarations");
   }
-  const contract = source.match(/^(?:var|const) publicApiContract = \{([\s\S]*?)^\};/m)?.[1];
-  if (!contract) extractionError("publicApiContract is absent or empty");
-
-  // This private SDK layout is not a public API. Reject incomplete extraction on layout changes.
-  const paths = [...contract.matchAll(/^( {4})(\S[^\n]*):\s*\{$/gm)];
-  const methods = [...contract.matchAll(/^( +)(\w+): defineContract\(\{$/gm)];
-  const invocationCount = [...contract.matchAll(/\bdefineContract\s*\(/g)].length;
-  if (!methods.length || methods.length !== invocationCount) {
-    extractionError("not every endpoint definition was recognized");
+  const routes = Object.fromEntries(
+    Object.entries(extractContractRoutes(source)).map(([key, bindings]) => [
+      key,
+      routeSchema.parse(bindings),
+    ]),
+  );
+  const exportBlocks = [...source.matchAll(/\bexport\s*\{([^{}]*)\}\s*;/g)];
+  const typeExportBlocks = [...declarations.matchAll(/\bexport\s*\{([^{}]*)\}\s*;/g)];
+  if (exportBlocks.length !== 1 || typeExportBlocks.length !== 1) {
+    extractionError("exactly one named export block is supported in each SDK entry file");
   }
-  const routes: Surface["routes"] = {};
-  for (const [index, method] of methods.entries()) {
-    const header = paths.findLast((candidate) => candidate.index < method.index);
-    const path = header?.[2]?.match(/^"(\/[A-Za-z0-9/{}:_.-]*)"$/)?.[1];
-    const verb = method[2]?.toUpperCase();
-    if (
-      !path ||
-      method[1]?.length !== 6 ||
-      !header ||
-      /^ {4}\}/m.test(contract.slice(header.index + header[0].length, method.index)) ||
-      !verb ||
-      !["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"].includes(verb)
-    ) {
-      extractionError("unrecognized endpoint method or path");
-    }
-    const key = `${verb} ${path}`;
-    if (Object.hasOwn(routes, key)) extractionError(`duplicate route ${key}`);
-    const section = contract.slice(method.index, methods[index + 1]?.index);
-    const fields: Record<string, string | null> = {};
-    for (const name of ["requestParams", "requestBody", "responseBody"] as const) {
-      const value = section.match(new RegExp(`^${method[1]}  ${name}: ([^\\n]+),$`, "m"))?.[1];
-      if (!value || (value !== "void 0" && !/^[\w$]+$/.test(value))) {
-        extractionError(`missing or unsupported ${name} for ${key}`);
-      }
-      fields[name] = value === "void 0" ? null : value;
-    }
-    routes[key] = routeSchema.parse(fields);
-  }
+  const exportList = exportBlocks[0]?.[1];
+  const declarationExports = typeExportBlocks[0]?.[1];
   if (
-    new Set(paths.map((path) => path[2])).size !==
-    new Set(Object.keys(routes).map((route) => route.slice(route.indexOf(" ") + 1))).size
+    !exportList ||
+    !declarationExports ||
+    /\bexport\s/.test(source.replace(exportBlocks[0]?.[0] ?? "", "")) ||
+    /\bexport\s/.test(declarations.replace(typeExportBlocks[0]?.[0] ?? "", ""))
   ) {
-    extractionError("not every endpoint path was recognized");
+    extractionError("unsupported export layout");
   }
-
-  const exportList =
-    source.match(/^export \{([\s\S]*?)^\};/m)?.[1] ?? source.match(/^export \{ ([^\n]+) \};/m)?.[1];
-  if (!exportList) extractionError("missing SDK exports");
   const runtimeDefinitions = collectDefinitions(
     source,
     /^(?:var|const|let|function|class) ([\w$]+)[\s\S]*?(?=^(?:var |const |let |function |class |import |export )|(?![\s\S]))/gm,
@@ -144,11 +142,13 @@ export function extractSurface(source: string, declarations: string, version: st
     declarations,
     /^(?:declare (?:const|class|function|enum)|type|interface) ([\w$]+)[\s\S]*?(?=^(?:declare |type |interface |import |export )|(?![\s\S]))/gm,
   );
-  const declarationExports = declarations.match(/^export \{([\s\S]*?)\};/m)?.[1];
   const schemas: Surface["schemas"] = {};
+  const publicNames = new Map<string, string>();
   for (const entry of exportList.split(",")) {
     const [local, exported = local] = entry.trim().split(/\s+as\s+/);
     if (!local || !exported?.endsWith("Schema")) continue;
+    if (publicNames.has(local)) extractionError(`ambiguous schema exports for ${local}`);
+    publicNames.set(local, exported);
     const declarationEntry = declarationExports
       ?.split(",")
       .map((item) => item.trim())
@@ -161,12 +161,22 @@ export function extractSurface(source: string, declarations: string, version: st
         fingerprintDefinition(local, runtimeDefinitions),
     );
   }
+  if (
+    runtimeScan.exports.filter((name) => name.endsWith("Schema")).length !==
+    Object.keys(schemas).length
+  ) {
+    extractionError("not every runtime schema export was recognized");
+  }
   if (!Object.keys(schemas).length) extractionError("no exported schemas were recognized");
   for (const [route, bindings] of Object.entries(routes)) {
-    for (const schema of Object.values(bindings)) {
-      if (schema !== null && !Object.hasOwn(schemas, schema)) {
+    for (const field of ["requestParams", "requestBody", "responseBody"] as const) {
+      const schema = bindings[field];
+      if (schema === null) continue;
+      const exported = publicNames.get(schema);
+      if (!exported || !Object.hasOwn(schemas, exported)) {
         extractionError(`${route} references missing exported schema ${schema}`);
       }
+      bindings[field] = exported;
     }
   }
   return {
@@ -206,17 +216,47 @@ export function compareSurfaces(before: Surface, after: Surface): string[] {
 }
 
 export async function readInstalledSurface(
-  packageDirectory = dirname(dirname(fileURLToPath(import.meta.resolve("@capacities/api")))),
+  packageDirectory = dirname(fileURLToPath(import.meta.resolve("@capacities/api/package.json"))),
 ): Promise<Surface> {
-  const [source, declarations, metadata] = await Promise.all([
+  const entrypoints = z
+    .object({
+      name: z.literal("@capacities/api"),
+      version: z.string(),
+      module: z.literal("./dist/index.js"),
+      types: z.literal("./dist/index.d.ts"),
+      exports: z
+        .object({
+          ".": z
+            .object({
+              import: z
+                .object({
+                  types: z.literal("./dist/index.d.ts"),
+                  default: z.literal("./dist/index.js"),
+                })
+                .strict(),
+              require: z
+                .object({
+                  types: z.literal("./dist/index.d.cts"),
+                  default: z.literal("./dist/index.cjs"),
+                })
+                .strict()
+                .optional(),
+            })
+            .strict(),
+        })
+        .strict(),
+    })
+    .safeParse(await Bun.file(join(packageDirectory, "package.json")).json());
+  if (!entrypoints.success) {
+    extractionError(
+      "unsupported SDK entrypoint layout; expected dist/index.js and dist/index.d.ts import exports, module and types",
+    );
+  }
+  const [source, declarations] = await Promise.all([
     Bun.file(join(packageDirectory, "dist/index.js")).text(),
     Bun.file(join(packageDirectory, "dist/index.d.ts")).text(),
-    Bun.file(join(packageDirectory, "package.json")).json(),
   ]);
-  const { version } = z
-    .object({ name: z.literal("@capacities/api"), version: z.string() })
-    .parse(metadata);
-  return extractSurface(source, declarations, version);
+  return extractSurface(source, declarations, entrypoints.data.version);
 }
 
 export async function readBaseline() {
@@ -253,7 +293,14 @@ export function checkAlignment(input: {
     const contract = surface.routes[key];
     if (!contract) issues.push(`${name}: ${key} is not in the SDK contract`);
     const schemaName = contract?.responseBody;
-    if (schemaName && sdk[schemaName] !== route.responseSchema) {
+    if (contract && schemaName === null) {
+      issues.push(
+        `${name}: SDK ${key} declares no response body; a CLI response schema is unsupported`,
+      );
+    } else if (
+      schemaName &&
+      (!Object.hasOwn(sdk, schemaName) || sdk[schemaName] !== route.responseSchema)
+    ) {
       issues.push(`${name}: responseSchema must reference SDK ${schemaName} for ${key}`);
     }
     const fixtureName = bindings[name];

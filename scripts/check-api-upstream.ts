@@ -1,6 +1,7 @@
 import { appendFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { z } from "zod";
 import packageJson from "../package.json";
 import {
@@ -33,7 +34,12 @@ export async function resolveLatestVersion(registry = REGISTRY): Promise<string>
   return parsed.data.version;
 }
 
-async function installCandidate(version: string, directory: string): Promise<void> {
+export async function installCandidate(
+  version: string,
+  directory: string,
+  registry = REGISTRY,
+): Promise<void> {
+  const cacheDirectory = join(directory, ".bun-cache");
   await Bun.write(
     join(directory, "package.json"),
     JSON.stringify({
@@ -41,15 +47,26 @@ async function installCandidate(version: string, directory: string): Promise<voi
       dependencies: { "@capacities/api": version, zod: packageJson.dependencies.zod },
     }),
   );
-  await Bun.write(join(directory, ".npmrc"), `registry=${REGISTRY}\n`);
-  await Bun.write(join(directory, "bunfig.toml"), `[install]\nregistry = "${REGISTRY}"\n`);
+  await Bun.write(join(directory, ".npmrc"), `registry=${registry}\n`);
+  await Bun.write(join(directory, "bunfig.toml"), `[install]\nregistry = "${registry}"\n`);
   const child = Bun.spawn(
-    [process.execPath, "install", "--ignore-scripts", "--registry", REGISTRY],
+    [
+      process.execPath,
+      "install",
+      "--ignore-scripts",
+      "--no-cache",
+      "--cache-dir",
+      cacheDirectory,
+      "--registry",
+      registry,
+    ],
     {
       cwd: directory,
       stdout: "pipe",
       stderr: "pipe",
       timeout: 120_000,
+      // Bun can prioritize an inherited cache setting over the CLI cache directory.
+      env: { ...process.env, BUN_INSTALL_CACHE_DIR: cacheDirectory },
     },
   );
   const [exitCode, stdout, stderr] = await Promise.all([
@@ -97,15 +114,21 @@ export async function runUpstreamCheck(options: {
 
 if (import.meta.main) {
   let report: string;
+  let failed = false;
   try {
     const result = await runUpstreamCheck({ baseline: await readBaseline() });
     report = result.report;
     process.exitCode = result.drift ? 1 : 0;
   } catch (error) {
-    report = `Upstream SDK check failed: ${error instanceof Error ? error.message : String(error)}\nNo compatibility conclusion can be drawn. Fix the registry, installation or adapter error and rerun.`;
+    const excerpt = stripVTControlCharacters(
+      error instanceof Error ? error.message : String(error),
+    ).slice(-6000);
+    report = `Upstream SDK check failed: ${excerpt}\nNo compatibility conclusion can be drawn. Fix the registry, installation or adapter error and rerun.`;
+    failed = true;
     process.exitCode = 1;
   }
-  console.log(report);
+  if (failed) console.error(report);
+  else console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY) {
     await appendFile(
       process.env.GITHUB_STEP_SUMMARY,

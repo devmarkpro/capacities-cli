@@ -18,6 +18,7 @@ async function project() {
   directories.push(directory);
   for (const file of [
     "scripts/check-api-drift.ts",
+    "scripts/api-sdk-contract.ts",
     "scripts/api-sdk-baseline.json",
     "src/api/routes.ts",
     "test/fixtures/api.ts",
@@ -107,9 +108,40 @@ describe("offline drift check subprocess", () => {
       },
     );
     expect(result.exitCode).toBe(1);
-    expect(result.stdout.toString()).toContain("unexpected network request");
+    expect(result.stdout.toString()).toBe("");
+    expect(result.stderr.toString()).toContain("unexpected network request");
     const report = await Bun.file(summary).text();
     expect(report).toContain("Upstream SDK check failed");
     expect(report).toContain("No compatibility conclusion can be drawn");
+  });
+
+  test("upstream failures bound and sanitize the diagnostic and job summary", async () => {
+    const directory = await project();
+    const summary = join(directory, "summary.md");
+    await Bun.write(
+      join(directory, "offline.ts"),
+      'globalThis.fetch = () => { throw new Error("\\u001b[31m" + "x".repeat(20000) + "tail-marker\\u001b[0m"); };',
+    );
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        "--preload",
+        join(directory, "offline.ts"),
+        join(root, "scripts/check-api-upstream.ts"),
+      ],
+      {
+        cwd: directory,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, GITHUB_STEP_SUMMARY: summary },
+      },
+    );
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout.toString()).toBe("");
+    expect(result.stderr.toString()).toContain("tail-marker");
+    const report = await Bun.file(summary).text();
+    expect(report.length).toBeLessThan(9000);
+    expect(report).not.toContain("\u001b");
+    expect(report).toContain("tail-marker");
   });
 });

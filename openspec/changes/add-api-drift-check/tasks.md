@@ -14,7 +14,7 @@
 ## 3. Integration and delivery
 
 - [x] 3.1 Run `bun run check` and `bun run test:binary`, and resolve all failures.
-- [x] 3.2 Run fresh-context, read-only `pr-reviewer` against the complete branch diff and issue #14; resolve every blocking and medium finding.
+- [ ] 3.2 Run fresh-context, read-only `pr-reviewer` against the complete branch diff and issue #14, obtain the requested Astra and Neon high cross-model approvals, and resolve every blocking and medium finding.
 - [ ] 3.3 Open the issue-linked PR targeting `main` with the repository template and AI disclosure, then verify all CI checks pass.
 
 ## Workflow follow-up

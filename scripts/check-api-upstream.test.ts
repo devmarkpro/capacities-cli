@@ -50,7 +50,10 @@ describe("isolated upstream inspection", () => {
     await mkdir(join(destination, "dist"), { recursive: true });
     await Bun.write(
       join(destination, "package.json"),
-      JSON.stringify({ name: "@capacities/api", version }),
+      JSON.stringify({
+        ...(await Bun.file(new URL("package.json", sourceDirectory)).json()),
+        version,
+      }),
     );
     await Bun.write(
       join(destination, "dist/index.js"),

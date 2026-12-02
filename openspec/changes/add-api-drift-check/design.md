@@ -29,11 +29,16 @@ PR CI and the scheduled job never refresh it.
 ### Extract without executing the bundle
 
 Use a checked adapter for the pinned bundle's contract section.
+Validate the package manifest's import entrypoints, `module` and `types` before reading the supported files.
+Reject split-file imports, declaration references and unsupported export layouts instead of accepting a partially inspected package.
+Only imports from the already pinned Zod dependency are supported.
 Extract every endpoint's method, path, parameter schema, request schema and response schema.
-Cross-check recognized endpoint definitions against every `defineContract` invocation and reject unsupported syntax, duplicate routes or missing fields.
-Bind methods to their enclosing path header and reject unsupported headers or crossed object boundaries.
+Read the literal contract with balanced delimiters and opaque string/comment tokens, without evaluating it.
+Require direct inline `defineContract` definitions and reject aliases, spreads, duplicate paths or missing top-level schema fields.
+Resolve runtime schema aliases to their public export names before matching route bindings.
 Fingerprint each exported schema's declaration and runtime definition, including recursively referenced definitions, to catch changes that leave fixture samples valid.
 The dependency walk includes identifier references conservatively, including references in strings and comments.
+Accumulate merged declarations sharing an identifier rather than discarding earlier definitions.
 Whole-file hashes catch changes outside the adapter's recognized declaration syntax.
 Runtime-only or formatting changes may produce conservative review failures, but they cannot silently count as structural compatibility.
 
@@ -50,11 +55,13 @@ Errors name the changed route, schema or fixture and explain the update needed.
 
 The weekly workflow starts from the default branch and installs locked dependencies with lifecycle scripts disabled.
 A separate upstream runner resolves `latest` from `registry.npmjs.org`, validates its version and installs that exact SDK in a temporary directory.
+Disable cache reuse and set both Bun's cache option and cache environment setting to a directory inside that temporary installation.
 It reads the candidate bundle and declarations without importing or executing them, then compares the extracted surface with the baseline.
 Every release is compared even when its version is unchanged, so republished differences cannot bypass inspection.
 Only logs and the GitHub job summary are written.
 A newer version with unchanged content is reported separately from endpoint, schema or runtime drift.
 Registry, installation and extraction errors fail the workflow.
+Fatal diagnostics go to stderr, with ANSI escapes removed and an error excerpt bounded to 6,000 characters before summary publication.
 
 All jobs have read-only contents permission, timeouts, full-SHA action pins and checkout credential persistence disabled.
 No API token or repository write permission is needed.
