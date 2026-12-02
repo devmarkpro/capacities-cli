@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import { CliError } from "./errors";
 import { ExitCode } from "./exit-codes";
 import { Output } from "./output";
@@ -10,11 +11,19 @@ import {
 } from "./pagination";
 import { createStyle } from "./style";
 
-interface TestItem {
-  readonly id: string;
-  readonly structureId: string;
-  readonly title: string;
-}
+const testItemSchema = z.object({
+  id: z.string(),
+  structureId: z.string(),
+  title: z.string(),
+});
+
+const testPageSchema = z.object({
+  results: z.array(testItemSchema),
+  nextCursor: z.string().nullable(),
+  hasMore: z.boolean(),
+});
+
+type TestItem = z.output<typeof testItemSchema>;
 
 function createBufferOutput() {
   const stdoutChunks: string[] = [];
@@ -38,11 +47,14 @@ describe("mapApiListPage", () => {
   test("maps { results, nextCursor, hasMore: true } to { items, nextCursor }", () => {
     const cursor = "00000000-0000-4000-8000-000000000002";
     expect(
-      mapApiListPage<TestItem>({
-        results: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
-        nextCursor: cursor,
-        hasMore: true,
-      }),
+      mapApiListPage<TestItem>(
+        {
+          results: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
+          nextCursor: cursor,
+          hasMore: true,
+        },
+        testPageSchema,
+      ),
     ).toEqual({
       items: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
       nextCursor: cursor,
@@ -51,20 +63,33 @@ describe("mapApiListPage", () => {
 
   test("forces nextCursor to null when hasMore is false", () => {
     expect(
-      mapApiListPage<TestItem>({
-        results: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
-        nextCursor: "00000000-0000-4000-8000-000000000002",
-        hasMore: false,
-      }),
+      mapApiListPage<TestItem>(
+        {
+          results: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
+          nextCursor: "00000000-0000-4000-8000-000000000002",
+          hasMore: false,
+        },
+        testPageSchema,
+      ),
     ).toEqual({
       items: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
       nextCursor: null,
     });
   });
 
-  test("passes malformed raw payloads through unchanged", () => {
-    const raw = { unexpected: true } as unknown as ApiListPage<TestItem>;
-    expect(mapApiListPage(raw)).toBe(raw as unknown as ReturnType<typeof mapApiListPage<TestItem>>);
+  test("passes malformed raw payloads through unchanged even when results is an array", () => {
+    const rawWithoutResults = { unexpected: true } as unknown as ApiListPage<TestItem>;
+    expect(mapApiListPage(rawWithoutResults, testPageSchema)).toBe(
+      rawWithoutResults as unknown as ReturnType<typeof mapApiListPage<TestItem>>,
+    );
+
+    const rawWithPartialResults = {
+      results: [{ id: "1", structureId: "RootPage", title: "Alpha" }],
+      extraField: "preserve-me",
+    } as unknown as ApiListPage<TestItem>;
+    expect(mapApiListPage(rawWithPartialResults, testPageSchema)).toBe(
+      rawWithPartialResults as unknown as ReturnType<typeof mapApiListPage<TestItem>>,
+    );
   });
 });
 
@@ -112,6 +137,7 @@ describe("streamAllPages", () => {
     let started = false;
     await streamAllPages({
       output,
+      responseSchema: testPageSchema,
       fieldPaths: ["id", "title"],
       argv: ["objects", "structure", "RootPage", "--all"],
       onStreamStart: () => {
@@ -146,6 +172,7 @@ describe("streamAllPages", () => {
     try {
       await streamAllPages<TestItem>({
         output,
+        responseSchema: testPageSchema,
         argv: ["objects", "structure", "RootPage", "--all"],
         platform: "linux",
         fetchPage: async (cursor) => {
@@ -180,6 +207,32 @@ describe("streamAllPages", () => {
     );
   });
 
+  test("fails with api_error and preserves emitted items when hasMore is true with nextCursor null", async () => {
+    const { output, stdout } = createBufferOutput();
+
+    let caught: unknown;
+    try {
+      await streamAllPages<TestItem>({
+        output,
+        responseSchema: testPageSchema,
+        argv: ["objects", "structure", "RootPage", "--all"],
+        fetchPage: async () => ({
+          results: [{ id: "1", structureId: "RootPage", title: "Partial" }],
+          nextCursor: null,
+          hasMore: true,
+        }),
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(stdout()).toBe('{"id":"1","structureId":"RootPage","title":"Partial"}\n');
+    expect(caught).toBeInstanceOf(CliError);
+    const cliError = caught as CliError;
+    expect(cliError.code).toBe("api_error");
+    expect(cliError.exitCode).toBe(ExitCode.General);
+  });
+
   test("aborts if the API repeats a cursor with hasMore=true", async () => {
     const { output } = createBufferOutput();
     let calls = 0;
@@ -188,6 +241,7 @@ describe("streamAllPages", () => {
     try {
       await streamAllPages<TestItem>({
         output,
+        responseSchema: testPageSchema,
         argv: ["objects", "structure", "RootPage", "--all"],
         fetchPage: async () => {
           calls += 1;

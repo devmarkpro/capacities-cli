@@ -391,6 +391,7 @@ export async function runCli(options: {
               await streamAllPages({
                 initialCursor: streamOptions.initialCursor,
                 fetchPage: streamOptions.fetchPage,
+                responseSchema: streamOptions.responseSchema,
                 output,
                 fieldPaths,
                 argv,

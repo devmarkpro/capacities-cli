@@ -30,9 +30,9 @@ All four `GET` endpoints return `{ results: SearchObjectResult[], nextCursor: st
 ## Decisions
 
 ### 1. Streaming `--all` inside the shared `defineCommand` pipeline
-- **Decision:** Keep paginated commands as standard `defineCommand` definitions with `output: paginatedListSchema(searchObjectResultSchema)` (`{ items, nextCursor }`). Expose `context.streamPaginated({ initialCursor, fetchPage })` on `CommandExecutionContext` backed by `streamAllPages` in `src/core/pagination.ts`.
-  - When `--all` is omitted, the command fetches one page via `CapacitiesHttpClient.callRoute(...)`, maps `{ results, nextCursor, hasMore }` to `{ items, nextCursor: hasMore ? nextCursor : null }` via `mapApiListPage`, and returns it to `program.ts` for normal `--fields` / `--pretty` / JSON rendering.
-  - When `--all` is set, the command delegates to `context.streamPaginated(...)`, which marks the invocation as streamed (so even a 0-item `--all` run produces empty stdout instead of a JSON envelope), emits each item via `output.item(...)` after applying validated `fieldPaths`, guards against repeated cursors to prevent infinite loops, and enriches mid-stream HTTP 429 errors with `details.nextCursor` and a resume `nextSteps` command (with zero retries).
+- **Decision:** Keep paginated commands as standard `defineCommand` definitions with `output: paginatedListSchema(searchObjectResultSchema)` (`{ items, nextCursor }`). Expose `context.streamPaginated({ initialCursor, fetchPage, responseSchema })` on `CommandExecutionContext` backed by `streamAllPages` in `src/core/pagination.ts`.
+  - When `--all` is omitted, the command fetches one page via `CapacitiesHttpClient.callRoute(...)`, validates the response with `responseSchema` in `mapApiListPage`, maps valid `{ results, nextCursor, hasMore }` responses to `{ items, nextCursor: hasMore ? nextCursor : null }`, and passes schema-mismatched raw payloads through unchanged per `cli-output`.
+  - When `--all` is set, the command delegates to `context.streamPaginated(...)`, which marks the invocation as streamed (so even a 0-item `--all` run produces empty stdout instead of a JSON envelope), emits each item via `output.item(...)` after applying validated `fieldPaths`, finishes with exit 0 only when `hasMore === false` (failing with `api_error` if `hasMore === true` without a usable continuation cursor or if a cursor repeats), and enriches mid-stream HTTP 429 errors with `details.nextCursor` and a resume `nextSteps` command (with zero retries).
 - **Alternatives considered:**
   - *Writing directly to `output.item(...)` inside command handlers with an `output.hasStreamedItems` flag:* rejected because an empty `--all` run (0 items) would never flip the flag and would fall through to printing `{"items":[],"nextCursor":null}`.
   - *Adding a separate streaming command interface outside `defineCommand`:* rejected to preserve one uniform command registry, help generator, and `capacities schema` manifest pipeline.
@@ -56,7 +56,7 @@ All four `GET` endpoints return `{ results: SearchObjectResult[], nextCursor: st
 
 ### 5. SDK-grounded schemas and identifier hardening
 - **Decision:**
-  - Wrap `publicApiStructureIdSchema` and `z.uuid()` with `identifier(...)` from `src/core/input.ts` for all structure, tag, collection, and cursor inputs.
+  - Derive pagination fields (`cursor`, `pageSize`), response page envelope (`listObjectsResponseSchema`), and endpoint identifiers (`id` on `listObjectsByStructureParamsSchema`, `listObjectsByTagParamsSchema`, `listObjectsByCollectionParamsSchema`) directly from `@capacities/api` schemas, adding `identifier(...)` hardening and `--all` for CLI safety.
   - Derive `objects search` input from `searchObjectsBodySchema` (with `[query]` optional in Commander so `--data` can provide `query`, and required in Zod).
   - Derive `objects time` validation from `listObjectsByTimeBodySchema` (`mode`, `range.from`, `range.to` with offset-required ISO 8601 datetime validation and `from <= to` refinement, plus `structureId` 1..25).
   - Keep `objects search --limit` without a Commander default (documenting the API default of 20) so omitted `--limit` never injects unexpected fields or conflicts with `--data`. Default `--page-size` to `100` matching `listObjectsParams` and `CapacitiesClient.objects.*`.

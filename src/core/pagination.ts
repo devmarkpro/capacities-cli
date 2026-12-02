@@ -1,3 +1,4 @@
+import { listObjectsResponseSchema } from "@capacities/api";
 import { z } from "zod";
 import { CliError } from "./errors";
 import { selectFields } from "./fields";
@@ -9,39 +10,43 @@ export interface PaginatedResult<Item> {
   readonly nextCursor: string | null;
 }
 
-export interface ApiListPage<Item> {
+export type ApiListPage<Item> = Omit<z.output<typeof listObjectsResponseSchema>, "results"> & {
   readonly results: Item[];
-  readonly nextCursor: string | null;
-  readonly hasMore: boolean;
-}
+};
 
 /** Builds the canonical `{ items, nextCursor }` paginated output schema for a given item schema. */
 export function paginatedListSchema<ItemSchema extends z.ZodType>(itemSchema: ItemSchema) {
   return z.object({
     items: z.array(itemSchema),
-    nextCursor: z.uuid().nullable(),
+    nextCursor: listObjectsResponseSchema.shape.nextCursor,
   });
 }
 
 /**
- * Maps a Capacities `{ results, nextCursor, hasMore }` response to the CLI's
+ * Maps a validated Capacities `{ results, nextCursor, hasMore }` response to the CLI's
  * `{ items, nextCursor }` contract (forcing `nextCursor: null` when `hasMore` is false).
- * If a schema mismatch produced a payload without a `results` array, passes it through raw.
+ * When a schema-mismatch payload is received, passes the raw response through unchanged per the
+ * `cli-output` spec.
  */
-export function mapApiListPage<Item>(raw: ApiListPage<Item>): PaginatedResult<Item> {
-  if (typeof raw !== "object" || raw === null || !Array.isArray(raw.results)) {
+export function mapApiListPage<Item>(
+  raw: ApiListPage<Item>,
+  responseSchema: z.ZodType<ApiListPage<Item>>,
+): PaginatedResult<Item> {
+  const parsed = responseSchema.safeParse(raw);
+  if (!parsed.success) {
     return raw as unknown as PaginatedResult<Item>;
   }
-  const nextCursor = raw.hasMore && typeof raw.nextCursor === "string" ? raw.nextCursor : null;
+  const page = parsed.data;
   return {
-    items: raw.results,
-    nextCursor,
+    items: page.results,
+    nextCursor: page.hasMore ? page.nextCursor : null,
   };
 }
 
 export interface StreamPaginatedOptions<Item> {
   readonly initialCursor?: string | undefined;
   readonly fetchPage: (cursor: string | undefined) => Promise<ApiListPage<Item>>;
+  readonly responseSchema: z.ZodType<ApiListPage<Item>>;
   readonly output: Output;
   readonly fieldPaths?: readonly string[] | undefined;
   readonly argv: readonly string[];
@@ -81,38 +86,51 @@ export async function streamAllPages<Item>(options: StreamPaginatedOptions<Item>
       throw error;
     }
 
-    if (typeof rawPage !== "object" || rawPage === null || !Array.isArray(rawPage.results)) {
+    const parsed = options.responseSchema.safeParse(rawPage);
+    if (!parsed.success) {
       throw new CliError(
         "api_error",
-        "Capacities API returned a paginated response without a results array.",
+        "Capacities API returned a paginated response that does not match the expected schema.",
         {
           hint: "Run without --all to inspect the raw response.",
         },
       );
     }
 
-    for (const item of rawPage.results) {
+    const page = parsed.data;
+    for (const item of page.results) {
       const projected =
         options.fieldPaths !== undefined ? selectFields(item, options.fieldPaths) : item;
       options.output.item(projected);
     }
 
-    if (!rawPage.hasMore || typeof rawPage.nextCursor !== "string" || rawPage.nextCursor === "") {
+    if (!page.hasMore) {
       return;
     }
 
-    if (seenCursors.has(rawPage.nextCursor)) {
+    if (typeof page.nextCursor !== "string" || page.nextCursor === "") {
       throw new CliError(
         "api_error",
-        `Pagination cursor "${rawPage.nextCursor}" was repeated by the API; stopping to avoid an infinite loop.`,
+        "Capacities API indicated more pages exist (hasMore: true) without providing a valid nextCursor.",
         {
-          details: { nextCursor: rawPage.nextCursor },
+          hint: "Run without --all to inspect the page response.",
+          details: { hasMore: true, nextCursor: page.nextCursor },
         },
       );
     }
 
-    seenCursors.add(rawPage.nextCursor);
-    cursor = rawPage.nextCursor;
+    if (seenCursors.has(page.nextCursor)) {
+      throw new CliError(
+        "api_error",
+        `Pagination cursor "${page.nextCursor}" was repeated by the API; stopping to avoid an infinite loop.`,
+        {
+          details: { nextCursor: page.nextCursor },
+        },
+      );
+    }
+
+    seenCursors.add(page.nextCursor);
+    cursor = page.nextCursor;
   }
 }
 

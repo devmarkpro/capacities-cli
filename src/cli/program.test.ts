@@ -169,6 +169,17 @@ const itemDeleteFixture = defineCommand({
 
 const fixtureCommands: readonly AnyCommandDefinition[] = [spaceGetFixture, itemDeleteFixture];
 
+const testPageSchema = z.object({
+  results: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+  hasMore: z.boolean(),
+});
+
 const paginatedListFixture = defineCommand({
   path: ["items", "list"],
   summary: "List items with pagination.",
@@ -246,9 +257,13 @@ const paginatedListFixture = defineCommand({
       };
     };
     if (input.all === true) {
-      return context.streamPaginated({ initialCursor: input.cursor, fetchPage });
+      return context.streamPaginated({
+        initialCursor: input.cursor,
+        fetchPage,
+        responseSchema: testPageSchema,
+      });
     }
-    return mapApiListPage(await fetchPage(input.cursor));
+    return mapApiListPage(await fetchPage(input.cursor), testPageSchema);
   },
 });
 

@@ -424,6 +424,60 @@ describe("objects structure / tag / collection (subprocess e2e)", () => {
     // biome-ignore lint/suspicious/noControlCharactersInRegex: verify no ANSI escape sequences
     expect(res.stdout).not.toMatch(/\u001b\[/);
   });
+
+  test("schema mismatch preserves raw response unchanged on single-page list with warning", async () => {
+    const rawMismatch = {
+      results: [{ id: "not-a-uuid", structureId: "RootPage", title: "Future Object" }],
+      extraField: "preserved-raw-field",
+    };
+    const server = startServer({
+      handler: (_req, url) =>
+        url.pathname === "/objects/structure" ? Response.json(rawMismatch) : undefined,
+    });
+
+    const res = await runCliSubprocess({
+      argv: ["objects", "structure", "RootPage", "--json"],
+      env: authEnv(server),
+    });
+
+    expect(res.exitCode).toBe(ExitCode.Success);
+    expect(JSON.parse(res.stderr).warning.code).toBe("response_schema_mismatch");
+    expect(JSON.parse(res.stdout)).toEqual(rawMismatch);
+  });
+
+  test("--all fails with api_error and preserves emitted items when API returns hasMore: true with nextCursor: null", async () => {
+    const server = startServer({
+      objectListPages: [
+        {
+          results: [
+            {
+              id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+              structureId: "RootPage",
+              title: "Project Alpha",
+            },
+          ],
+          nextCursor: null,
+          hasMore: true,
+        },
+      ],
+    });
+
+    const res = await runCliSubprocess({
+      argv: ["objects", "structure", "RootPage", "--all"],
+      env: authEnv(server),
+    });
+
+    expect(res.exitCode).toBe(ExitCode.General);
+    expect(JSON.parse(res.stdout.trim())).toEqual({
+      id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+      structureId: "RootPage",
+      title: "Project Alpha",
+    });
+    const err = JSON.parse(res.stderr).error;
+    expect(err.code).toBe("api_error");
+    expect(err.details.hasMore).toBeTrue();
+    expect(err.details.nextCursor).toBeNull();
+  });
 });
 
 describe("objects time (subprocess e2e)", () => {

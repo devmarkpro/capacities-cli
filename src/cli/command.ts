@@ -56,6 +56,7 @@ export interface CommandExecutionContext {
   streamPaginated<Item>(options: {
     readonly initialCursor?: string | undefined;
     readonly fetchPage: (cursor: string | undefined) => Promise<ApiListPage<Item>>;
+    readonly responseSchema: z.ZodType<ApiListPage<Item>>;
   }): Promise<PaginatedResult<Item>>;
 }
 

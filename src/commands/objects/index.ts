@@ -1,4 +1,7 @@
 import {
+  listObjectsByCollectionParamsSchema,
+  listObjectsByStructureParamsSchema,
+  listObjectsByTagParamsSchema,
   listObjectsByTimeBodySchema,
   publicApiStructureIdSchema,
   searchObjectResultSchema,
@@ -55,11 +58,13 @@ const PAGINATION_OPTIONS: readonly CommandOptionSpec[] = [
 ];
 
 const hardenedStructureIdSchema = identifier(publicApiStructureIdSchema);
-const hardenedUuidSchema = identifier(z.uuid());
+const hardenedTagIdSchema = identifier(listObjectsByTagParamsSchema.shape.id);
+const hardenedCollectionIdSchema = identifier(listObjectsByCollectionParamsSchema.shape.id);
+const hardenedCursorSchema = identifier(listObjectsByStructureParamsSchema.shape.cursor.unwrap());
 
 const paginationInputFields = {
-  cursor: hardenedUuidSchema.optional(),
-  pageSize: z.number().int().min(1).max(100).default(100),
+  cursor: hardenedCursorSchema.optional(),
+  pageSize: listObjectsByStructureParamsSchema.shape.pageSize,
   all: z.boolean().optional(),
 };
 
@@ -70,17 +75,17 @@ const searchInputSchema = searchObjectsBodySchema.extend({
 });
 
 const listByStructureInputSchema = z.object({
-  structureId: hardenedStructureIdSchema,
+  structureId: identifier(listObjectsByStructureParamsSchema.shape.id),
   ...paginationInputFields,
 });
 
 const listByTagInputSchema = z.object({
-  tagId: hardenedUuidSchema,
+  tagId: hardenedTagIdSchema,
   ...paginationInputFields,
 });
 
 const listByCollectionInputSchema = z.object({
-  collectionId: hardenedUuidSchema,
+  collectionId: hardenedCollectionIdSchema,
   ...paginationInputFields,
 });
 
@@ -187,10 +192,11 @@ async function runPaginatedObjectList(
     return context.streamPaginated({
       initialCursor: pagination.cursor,
       fetchPage,
+      responseSchema: route.responseSchema,
     });
   }
 
-  return mapApiListPage(await fetchPage(pagination.cursor));
+  return mapApiListPage(await fetchPage(pagination.cursor), route.responseSchema);
 }
 
 export const objectsSearchCommand = defineCommand({
