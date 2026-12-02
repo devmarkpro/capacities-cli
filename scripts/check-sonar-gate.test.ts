@@ -61,6 +61,12 @@ describe("LCOV coverage check", () => {
     });
     expect(() => assertMinimumLineCoverage(summary, 90)).toThrow("below required 90%");
     expect(() => assertMinimumLineCoverage(summary, 80)).not.toThrow();
+    expect(() =>
+      assertMinimumLineCoverage(
+        { coveredLines: 89996, totalLines: 100000, percent: 89.996, files: 1 },
+        90,
+      ),
+    ).toThrow("Line coverage 89.99%");
   });
 
   test("rejects empty LCOV reports", () => {

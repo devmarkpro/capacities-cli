@@ -133,6 +133,10 @@ export function parseLcovLineCoverage(
   return { coveredLines, totalLines, percent, files };
 }
 
+function formatPercentFloor(value: number): string {
+  return (Math.floor(value * 100) / 100).toFixed(2);
+}
+
 export function assertMinimumLineCoverage(
   summary: LcovCoverageSummary,
   minPercent = DEFAULT_MIN_COVERAGE,
@@ -142,7 +146,7 @@ export function assertMinimumLineCoverage(
   }
   if (summary.percent < minPercent) {
     throw new Error(
-      `Line coverage ${summary.percent.toFixed(2)}% (${summary.coveredLines}/${summary.totalLines} across ${summary.files} files) is below required ${minPercent}%.`,
+      `Line coverage ${formatPercentFloor(summary.percent)}% (${summary.coveredLines}/${summary.totalLines} across ${summary.files} files) is below required ${minPercent}%.`,
     );
   }
 }
@@ -254,7 +258,7 @@ function checkNewCoverageMetrics(
     errors.push("SonarCloud did not report new_coverage for new executable lines.");
   } else if (newCoverage < minNewCoverage) {
     errors.push(
-      `New-code coverage ${newCoverage.toFixed(2)}% is below required ${minNewCoverage}%.`,
+      `New-code coverage ${formatPercentFloor(newCoverage)}% is below required ${minNewCoverage}%.`,
     );
   }
 }
