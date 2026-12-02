@@ -14,15 +14,24 @@ import {
 } from "./check-sonar-gate";
 
 describe("LCOV coverage check", () => {
-  test("computes src/ line coverage excluding src/bin.ts, tests, and non-src files", () => {
+  test("computes measured src/ and scripts/ coverage aligned with sonar.coverage.exclusions", () => {
     const lcov = [
       "SF:src/bin.ts",
       "DA:1,0",
       "DA:2,0",
       "end_of_record",
+      "SF:scripts/build-release.ts",
+      "DA:1,0",
+      "end_of_record",
+      "SF:scripts/smoke-release.ts",
+      "DA:1,0",
+      "end_of_record",
+      "SF:scripts/check-openspec.ts",
+      "DA:1,0",
+      "end_of_record",
       "SF:/repo/src/core/example.ts",
       "DA:1,1",
-      "DA:2,1",
+      "DA:2,1,deadbeef",
       "DA:3,0",
       "end_of_record",
       "SF:./src/core/another.ts",
@@ -30,12 +39,13 @@ describe("LCOV coverage check", () => {
       "DA:1,1",
       "DA:bad",
       "DA:2,not-a-number",
+      "DA:3,",
       "end_of_record",
       "SF:src\\core\\example.test.ts",
       "DA:1,0",
       "end_of_record",
       "SF:scripts/helper.ts",
-      "DA:1,0",
+      "DA:1,1",
       "end_of_record",
       "SF:test/e2e/runner.ts",
       "DA:1,0",
@@ -44,19 +54,19 @@ describe("LCOV coverage check", () => {
 
     const summary = parseLcovLineCoverage(lcov, { cwd: "/repo" });
     expect(summary).toEqual({
-      coveredLines: 3,
-      totalLines: 4,
-      percent: 75,
-      files: 2,
+      coveredLines: 4,
+      totalLines: 5,
+      percent: 80,
+      files: 3,
     });
     expect(() => assertMinimumLineCoverage(summary, 90)).toThrow("below required 90%");
-    expect(() => assertMinimumLineCoverage(summary, 70)).not.toThrow();
+    expect(() => assertMinimumLineCoverage(summary, 80)).not.toThrow();
   });
 
   test("rejects empty LCOV reports", () => {
     const empty = parseLcovLineCoverage("SF:src/bin.ts\nDA:1,0\nend_of_record\n");
     expect(empty.totalLines).toBe(0);
-    expect(() => assertMinimumLineCoverage(empty)).toThrow("No instrumented src/ lines");
+    expect(() => assertMinimumLineCoverage(empty)).toThrow("No instrumented source lines");
   });
 });
 
@@ -124,7 +134,7 @@ describe("SonarCloud measures verification", () => {
     );
   });
 
-  test("enforces 0 new issues and >=90% new coverage on PRs and branches", () => {
+  test("enforces 0 new issues and >=90% new coverage independently and together", () => {
     expect(() =>
       assertSonarMeasures(
         [
@@ -153,6 +163,19 @@ describe("SonarCloud measures verification", () => {
       }),
     ).toThrow("did not report new_violations");
 
+    // Isolated new_coverage < 90% rejection with 0 new_violations.
+    expect(() =>
+      assertSonarMeasures(
+        [
+          { metric: "new_violations", period: { value: "0" } },
+          { metric: "new_lines_to_cover", period: { value: "50" } },
+          { metric: "new_coverage", period: { value: "84.0" } },
+        ],
+        { pullRequest: "16" },
+      ),
+    ).toThrow("New-code coverage 84.00% is below required 90%.");
+
+    // Combined violations + coverage failure reports both errors.
     expect(() =>
       assertSonarMeasures(
         [
@@ -162,7 +185,9 @@ describe("SonarCloud measures verification", () => {
         ],
         { pullRequest: "14" },
       ),
-    ).toThrow("Expected 0 new Sonar issues, found 1.");
+    ).toThrow(
+      "Expected 0 new Sonar issues, found 1. New-code coverage 84.00% is below required 90%.",
+    );
 
     // Baseline branch checks: 0 violations passes, >0 fails, missing fails, >0 new_violations fails.
     expect(() =>
@@ -250,9 +275,24 @@ describe("SonarCloud measures verification", () => {
     ).rejects.toThrow("SONAR_TOKEN is required");
   });
 
-  test("CLI verifies local coverage/lcov.info in cwd and exits non-zero below threshold", async () => {
+  test("CLI handles missing LCOV, checks thresholds in cwd, and enforces SONAR_TOKEN with --sonar", async () => {
     const dir = await mkdtemp(join(tmpdir(), "capacities-sonar-gate-"));
+    const childEnv = { ...process.env };
+    delete childEnv.SONAR_TOKEN;
+
     try {
+      const missing = Bun.spawnSync(
+        [process.execPath, join(import.meta.dir, "check-sonar-gate.ts")],
+        {
+          cwd: dir,
+          env: childEnv,
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr.toString()).toContain("Run `bun run test:coverage` first.");
+
       await mkdir(join(dir, "coverage"), { recursive: true });
       await writeFile(
         join(dir, "coverage", "lcov.info"),
@@ -274,6 +314,7 @@ describe("SonarCloud measures verification", () => {
       );
       const ok = Bun.spawnSync([process.execPath, join(import.meta.dir, "check-sonar-gate.ts")], {
         cwd: dir,
+        env: childEnv,
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -287,6 +328,7 @@ describe("SonarCloud measures verification", () => {
       );
       const fail = Bun.spawnSync([process.execPath, join(import.meta.dir, "check-sonar-gate.ts")], {
         cwd: dir,
+        env: childEnv,
         stdout: "pipe",
         stderr: "pipe",
       });
@@ -308,7 +350,7 @@ describe("SonarCloud measures verification", () => {
         [process.execPath, join(import.meta.dir, "check-sonar-gate.ts"), "--sonar"],
         {
           cwd: dir,
-          env: { PATH: process.env.PATH ?? "" },
+          env: childEnv,
           stdout: "pipe",
           stderr: "pipe",
         },

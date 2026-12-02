@@ -76,6 +76,8 @@ bun run check:lockfile   # Verify bun.lock only uses registry.npmjs.org
 bun run check:specs      # Run openspec validate --all --strict and --archived --strict
 bun run test:unit        # Unit tests
 bun run test:e2e         # Subprocess end-to-end tests from source
+bun run test:coverage    # Run all tests with text + LCOV coverage output
+bun run check:coverage   # Verify coverage/lcov.info meets the >=90% line coverage gate
 bun run test:binary      # Compile dist/capacities and run end-to-end tests against it
 ```
 

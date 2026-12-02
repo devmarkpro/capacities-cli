@@ -62,11 +62,18 @@ function normalizeLcovSourcePath(rawPath: string, cwd: string): string {
   return relative;
 }
 
+const COVERAGE_EXCLUSIONS = new Set([
+  "src/bin.ts",
+  "scripts/build-release.ts",
+  "scripts/smoke-release.ts",
+  "scripts/check-openspec.ts",
+]);
+
 export function isMeasuredSourceFile(relativePath: string): boolean {
   return (
-    relativePath.startsWith("src/") &&
-    relativePath !== "src/bin.ts" &&
-    !relativePath.endsWith(".test.ts")
+    (relativePath.startsWith("src/") || relativePath.startsWith("scripts/")) &&
+    !relativePath.endsWith(".test.ts") &&
+    !COVERAGE_EXCLUSIONS.has(relativePath)
   );
 }
 
@@ -78,7 +85,14 @@ function parseDaHitCount(line: string): number | undefined {
   if (commaIndex === -1) {
     return undefined;
   }
-  const hits = Number(line.slice(commaIndex + 1).trim());
+  const checksumIndex = line.indexOf(",", commaIndex + 1);
+  const rawHits =
+    checksumIndex === -1 ? line.slice(commaIndex + 1) : line.slice(commaIndex + 1, checksumIndex);
+  const trimmed = rawHits.trim();
+  if (trimmed === "") {
+    return undefined;
+  }
+  const hits = Number(trimmed);
   return Number.isFinite(hits) ? hits : undefined;
 }
 
@@ -124,7 +138,7 @@ export function assertMinimumLineCoverage(
   minPercent = DEFAULT_MIN_COVERAGE,
 ): void {
   if (summary.totalLines === 0) {
-    throw new Error("No instrumented src/ lines found in coverage/lcov.info.");
+    throw new Error("No instrumented source lines found in coverage/lcov.info.");
   }
   if (summary.percent < minPercent) {
     throw new Error(
@@ -326,11 +340,15 @@ export async function verifySonarCloudGate(options: {
 if (import.meta.main) {
   try {
     const lcovPath = resolve("coverage/lcov.info");
-    const lcovText = await Bun.file(lcovPath).text();
+    const lcovFile = Bun.file(lcovPath);
+    if (!(await lcovFile.exists())) {
+      throw new Error("Missing coverage/lcov.info. Run `bun run test:coverage` first.");
+    }
+    const lcovText = await lcovFile.text();
     const lcovSummary = parseLcovLineCoverage(lcovText);
     assertMinimumLineCoverage(lcovSummary);
     console.log(
-      `LCOV coverage check passed: ${lcovSummary.percent.toFixed(2)}% (${lcovSummary.coveredLines}/${lcovSummary.totalLines} lines across ${lcovSummary.files} src files).`,
+      `LCOV coverage check passed: ${lcovSummary.percent.toFixed(2)}% (${lcovSummary.coveredLines}/${lcovSummary.totalLines} lines across ${lcovSummary.files} source files).`,
     );
 
     if (process.argv.includes("--sonar")) {
