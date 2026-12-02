@@ -76,7 +76,7 @@ describe("Sonar workflow and configuration security guards", () => {
     expect(scanStep?.if).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(scanStep?.if).toContain("github.actor != 'dependabot[bot]'");
+    expect(scanStep?.if).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
     expect(scanStep?.env?.SONAR_TOKEN).toBe(EXPECTED_SONAR_TOKEN_REF);
 
     const gateStep = sonarJob?.steps.find((step) =>
@@ -87,7 +87,7 @@ describe("Sonar workflow and configuration security guards", () => {
     expect(gateStep?.if).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(gateStep?.if).toContain("github.actor != 'dependabot[bot]'");
+    expect(gateStep?.if).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
     expect(gateStep?.env?.SONAR_TOKEN).toBe(EXPECTED_SONAR_TOKEN_REF);
 
     const strictStep = sonarJob?.steps.find((step) =>
@@ -96,7 +96,7 @@ describe("Sonar workflow and configuration security guards", () => {
     expect(strictStep?.if).toContain(
       "github.event.pull_request.head.repo.full_name == github.repository",
     );
-    expect(strictStep?.if).toContain("github.actor != 'dependabot[bot]'");
+    expect(strictStep?.if).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
     expect(strictStep?.env?.SONAR_TOKEN).toBe(EXPECTED_SONAR_TOKEN_REF);
   });
 

@@ -1,3 +1,4 @@
+import { compareCodeUnits } from "./compare";
 import { CliError } from "./errors";
 
 export type JsonSchema = { readonly [key: string]: unknown };
@@ -201,7 +202,7 @@ function listFieldPaths(schema: JsonSchema, root: JsonSchema = schema): string[]
     }
   };
   visit(schema, "", 0);
-  return [...paths].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  return [...paths].sort(compareCodeUnits);
 }
 
 function combinedBranches(schema: JsonSchema): JsonSchema[] {

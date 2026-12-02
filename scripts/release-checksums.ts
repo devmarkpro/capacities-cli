@@ -3,13 +3,8 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
+import { compareCodeUnits } from "../src/core/compare";
 import { artifactName, parseReleaseTag, TARGETS } from "./release";
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 export function resolveReleaseDirectory(
   rawDirectory: string | undefined,

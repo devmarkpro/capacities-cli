@@ -1,5 +1,6 @@
 import { PUBLIC_API_VERSION } from "@capacities/api";
 import { z } from "zod";
+import { compareCodeUnits } from "../core/compare";
 import { ERROR_CODES } from "../core/errors";
 import { EXIT_CODE_DESCRIPTIONS, ExitCode } from "../core/exit-codes";
 import type { JsonSchema } from "../core/fields";
@@ -97,12 +98,7 @@ export type ErrorCodeManifestEntry = z.infer<typeof errorCodeManifestEntrySchema
 export type GroupManifestEntry = z.infer<typeof groupManifestEntrySchema>;
 export type CliSchemaManifest = z.infer<typeof cliSchemaManifestSchema>;
 
-/** Locale-independent ASCII/code-unit comparator for deterministic output across all platforms. */
-export function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
+export { compareCodeUnits } from "../core/compare";
 
 export function buildCommandManifestEntry(def: AnyCommandDefinition): CommandManifestEntry {
   const options = (def.options ?? []).map(({ field: _field, ...meta }) => meta);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { compareCodeUnits } from "../src/core/compare";
 import { extractContractRoutes, sdkExtractionError as extractionError } from "./api-sdk-contract";
 
 const routeSchema = z
@@ -60,12 +61,6 @@ const RUNTIME_DEFINITION_START = /^(?:var|const|let|function|class) ([\w$]+)/;
 const RUNTIME_DEFINITION_BOUNDARY = /^(?:var |const |let |function |class |import |export )/;
 const DECL_DEFINITION_START = /^(?:declare (?:const|class|function|enum)|type|interface) ([\w$]+)/;
 const DECL_DEFINITION_BOUNDARY = /^(?:declare |type |interface |import |export )/;
-
-function compareCodeUnits(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function collectDefinitions(
   source: string,
@@ -130,9 +125,7 @@ function fingerprintDefinition(name: string, definitions: Map<string, string>): 
     pending.push(...(definition.match(/[A-Za-z_$][\w$]*/g) ?? []));
   }
   return hash(
-    JSON.stringify(
-      [...included].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-    ),
+    JSON.stringify([...included].sort(([left], [right]) => compareCodeUnits(left, right))),
   );
 }
 
