@@ -29,16 +29,16 @@ export async function readDataOption(
  * Reads UTF-8 text from a file path or standard input when `pathOrDash` is `"-"`.
  * Throws `invalid_input` (exit code 2) if the file cannot be read.
  */
-export async function readFileOrStdin(
+export function readFileOrStdin(
   pathOrDash: string,
   stdin: InputStream,
   readFile: ReadFile,
   optionName: string,
 ): Promise<string> {
   if (pathOrDash === "-") {
-    return await stdin.readAll();
+    return stdin.readAll();
   }
-  return await readTextFile(pathOrDash, readFile, optionName);
+  return readTextFile(pathOrDash, readFile, optionName);
 }
 
 async function readTextFile(path: string, readFile: ReadFile, optionName: string): Promise<string> {
@@ -47,7 +47,11 @@ async function readTextFile(path: string, readFile: ReadFile, optionName: string
   } catch (error) {
     throw new CliError("invalid_input", `Cannot read ${optionName} file "${path}".`, {
       hint: "Check that the file exists and is readable.",
-      details: { option: optionName, path, reason: (error as Error).message },
+      details: {
+        option: optionName,
+        path,
+        reason: error instanceof Error ? error.message : String(error),
+      },
     });
   }
 }

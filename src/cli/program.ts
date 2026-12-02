@@ -332,11 +332,13 @@ export async function runCli(options: {
           }
         }
 
-        const hasData = def.acceptsData === true && typeof invocation.rawOptions.data === "string";
-        const dataSource = hasData ? (invocation.rawOptions.data as string) : undefined;
-        const readData =
-          dataSource !== undefined
-            ? () => readDataOption(dataSource, runtime.stdin, runtime.readFile)
+        const rawData = def.acceptsData === true ? invocation.rawOptions.data : undefined;
+        const dataInput =
+          typeof rawData === "string"
+            ? {
+                dataSource: rawData,
+                readData: () => readDataOption(rawData, runtime.stdin, runtime.readFile),
+              }
             : undefined;
 
         let candidateInput: Record<string, unknown>;
@@ -345,11 +347,11 @@ export async function runCli(options: {
             args: invocation.rawArgs,
             flags: explicitFlagValues,
             defaults: defaultedFlagValues,
-            ...(dataSource !== undefined && readData !== undefined && { dataSource, readData }),
+            ...(dataInput ?? {}),
             runtime: { stdin: runtime.stdin, readFile: runtime.readFile },
           });
-        } else if (readData !== undefined) {
-          candidateInput = mergeBody(await readData(), {
+        } else if (dataInput !== undefined) {
+          candidateInput = mergeBody(await dataInput.readData(), {
             ...invocation.rawArgs,
             ...explicitFlagValues,
           });
