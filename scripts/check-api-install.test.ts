@@ -76,7 +76,12 @@ test("candidate installation fetches a republished SDK despite a stale shared ca
         "--registry",
         server.url.href,
       ],
-      { cwd: seed, stdout: "pipe", stderr: "pipe" },
+      {
+        cwd: seed,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, BUN_INSTALL_CACHE_DIR: sharedCache },
+      },
     );
     const [code, stdout, stderr] = await Promise.all([
       child.exited,
