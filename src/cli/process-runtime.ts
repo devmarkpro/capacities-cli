@@ -3,7 +3,27 @@ import { CliError } from "../core/errors";
 import type { InputStream, OutputStream } from "../core/io";
 import type { Runtime, TokenStore } from "./runtime";
 
-function createProcessOutputStream(stream: NodeJS.WriteStream): OutputStream {
+export interface ProcessWriteStreamLike {
+  readonly isTTY?: boolean;
+  write(text: string): unknown;
+}
+
+export interface ProcessStdinLike {
+  readonly isTTY?: boolean;
+  readonly isRaw?: boolean;
+  setRawMode?: (mode: boolean) => unknown;
+  setEncoding(encoding: BufferEncoding): unknown;
+  resume(): unknown;
+  pause(): unknown;
+  on(event: "data", listener: (chunk: Buffer | string) => void): unknown;
+  on(event: "end", listener: () => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+  off(event: "data", listener: (chunk: Buffer | string) => void): unknown;
+  off(event: "end", listener: () => void): unknown;
+  off(event: "error", listener: (error: Error) => void): unknown;
+}
+
+export function createProcessOutputStream(stream: ProcessWriteStreamLike): OutputStream {
   return {
     get isTTY() {
       return Boolean(stream.isTTY);
@@ -14,28 +34,27 @@ function createProcessOutputStream(stream: NodeJS.WriteStream): OutputStream {
   };
 }
 
-function createProcessInputStream(): InputStream {
+export function createProcessInputStream(stdin: ProcessStdinLike = process.stdin): InputStream {
   return {
     get isTTY() {
-      return Boolean(process.stdin.isTTY);
+      return Boolean(stdin.isTTY);
     },
     async readAll(options?: { readonly idleTimeoutMs?: number }): Promise<string> {
-      return readStreamToEnd(options?.idleTimeoutMs);
+      return readStreamToEnd(stdin, options?.idleTimeoutMs);
     },
     async readLine(prompt: string, echo: OutputStream): Promise<string> {
       echo.write(prompt);
-      return readSingleLine({ mask: false, echo });
+      return readSingleLine(stdin, { mask: false, echo });
     },
     async readSecret(prompt: string, echo: OutputStream): Promise<string> {
       echo.write(prompt);
-      return readSingleLine({ mask: true, echo });
+      return readSingleLine(stdin, { mask: true, echo });
     },
   };
 }
 
-function readStreamToEnd(idleTimeoutMs?: number): Promise<string> {
+function readStreamToEnd(stdin: ProcessStdinLike, idleTimeoutMs?: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const stdin = process.stdin;
     const chunks: string[] = [];
     let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -92,14 +111,16 @@ function readStreamToEnd(idleTimeoutMs?: number): Promise<string> {
   });
 }
 
-function readSingleLine(options: { mask: boolean; echo: OutputStream }): Promise<string> {
+function readSingleLine(
+  stdin: ProcessStdinLike,
+  options: { mask: boolean; echo: OutputStream },
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const stdin = process.stdin;
     const wasRaw = Boolean(stdin.isRaw);
     const useRaw = options.mask && typeof stdin.setRawMode === "function" && Boolean(stdin.isTTY);
 
     if (useRaw) {
-      stdin.setRawMode(true);
+      stdin.setRawMode?.(true);
     }
     stdin.resume();
 
@@ -111,7 +132,7 @@ function readSingleLine(options: { mask: boolean; echo: OutputStream }): Promise
       stdin.off("error", onError);
       stdin.off("end", onEnd);
       if (useRaw) {
-        stdin.setRawMode(wasRaw);
+        stdin.setRawMode?.(wasRaw);
       }
       stdin.pause();
     };
@@ -190,12 +211,19 @@ function readSingleLine(options: { mask: boolean; echo: OutputStream }): Promise
   });
 }
 
-export function createProcessRuntime(tokenStore: TokenStore): Runtime {
+export function createProcessRuntime(
+  tokenStore: TokenStore,
+  streams?: {
+    readonly stdout?: ProcessWriteStreamLike;
+    readonly stderr?: ProcessWriteStreamLike;
+    readonly stdin?: ProcessStdinLike;
+  },
+): Runtime {
   return {
     env: process.env,
-    stdout: createProcessOutputStream(process.stdout),
-    stderr: createProcessOutputStream(process.stderr),
-    stdin: createProcessInputStream(),
+    stdout: createProcessOutputStream(streams?.stdout ?? process.stdout),
+    stderr: createProcessOutputStream(streams?.stderr ?? process.stderr),
+    stdin: createProcessInputStream(streams?.stdin ?? process.stdin),
     fetch,
     tokenStore,
     readFile: (path: string) => readFile(path, "utf8"),

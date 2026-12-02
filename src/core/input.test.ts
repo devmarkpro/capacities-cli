@@ -143,8 +143,8 @@ describe("identifier", () => {
     ["a backslash", "abc\\def"],
     ["whitespace", "abc def"],
     ["a newline", "abc\ndef"],
-    ["a zero-width space", "ac7abb59-b1fd-4102-b549-78e5443610ac​"],
-    ["a bidi override", "‮ac7abb59-b1fd-4102-b549-78e5443610ac"],
+    ["a zero-width space", "ac7abb59-b1fd-4102-b549-78e5443610ac\u200B"],
+    ["a bidi override", "\u202Eac7abb59-b1fd-4102-b549-78e5443610ac"],
     ["a C1 control character", "abc\u0085"],
   ])("rejects %s", async (_label, value) => {
     const error = await captureError(() => validateInput(objectId, value));
@@ -154,7 +154,7 @@ describe("identifier", () => {
 
   test("names the unsafe character rather than the format", async () => {
     const error = await captureError(() =>
-      validateInput(objectId, "ac7abb59-b1fd-4102-b549-78e5443610ac​"),
+      validateInput(objectId, "ac7abb59-b1fd-4102-b549-78e5443610ac\u200B"),
     );
 
     expect(error.message).toContain("U+200B");

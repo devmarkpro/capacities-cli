@@ -18,7 +18,7 @@ export function findForeignHosts(lockfileText: string): string[] {
       foreignHosts.add(host);
     }
   }
-  return [...foreignHosts].sort();
+  return [...foreignHosts].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 }
 
 if (import.meta.main) {

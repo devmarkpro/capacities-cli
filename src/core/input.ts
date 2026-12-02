@@ -110,7 +110,7 @@ export function validateInput<Schema extends z.ZodType>(
  */
 const UNSAFE_CHARACTERS =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control characters is the point
-  /[\u0000-\u001F\u007F-\u009F\s?#%/\\​-‏‪-‮⁠-⁩﻿]/u;
+  /[\u0000-\u001F\u007F-\u009F\s?#%/\\\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/u;
 
 export function findUnsafeIdentifierProblem(value: string): string | undefined {
   if (value.includes("..")) {

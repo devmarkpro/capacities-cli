@@ -201,7 +201,7 @@ function listFieldPaths(schema: JsonSchema, root: JsonSchema = schema): string[]
     }
   };
   visit(schema, "", 0);
-  return [...paths].sort();
+  return [...paths].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 }
 
 function combinedBranches(schema: JsonSchema): JsonSchema[] {

@@ -193,8 +193,13 @@ export function startFakeCapacitiesServer(
     },
   });
 
+  let baseUrl = server.url.toString();
+  while (baseUrl.endsWith("/")) {
+    baseUrl = baseUrl.slice(0, -1);
+  }
+
   return {
-    url: server.url.toString().replace(/\/+$/, ""),
+    url: baseUrl,
     validToken,
     requests,
     stop() {

@@ -171,6 +171,36 @@ describe("dry run", () => {
     expect(JSON.stringify(result)).not.toContain("secret123");
   });
 
+  test("redacts non-cap-api bearer tokens, non-bearer headers, and malformed bearer values", () => {
+    const otherBearer = createDryRunResult({
+      method: "post",
+      url: "https://api.capacities.io/object",
+      headers: { Authorization: "Bearer custom-secret-value" },
+    });
+    expect(otherBearer.request.headers.Authorization).toBe("Bearer ***");
+
+    const nonBearer = createDryRunResult({
+      method: "post",
+      url: "https://api.capacities.io/object",
+      headers: { Authorization: "Basic dXNlcjpwYXNz" },
+    });
+    expect(nonBearer.request.headers.Authorization).toBe("***");
+
+    const emptyBearer = createDryRunResult({
+      method: "post",
+      url: "https://api.capacities.io/object",
+      headers: { Authorization: "Bearer   " },
+    });
+    expect(emptyBearer.request.headers.Authorization).toBe("***");
+
+    const multilineBearer = createDryRunResult({
+      method: "post",
+      url: "https://api.capacities.io/object",
+      headers: { Authorization: "Bearer cap-api-abc\ndef" },
+    });
+    expect(multilineBearer.request.headers.Authorization).toBe("***");
+  });
+
   test("fixture destructive command skips execution on dry run and returns DryRunResult", async () => {
     let executed = false;
 
