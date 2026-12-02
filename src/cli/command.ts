@@ -25,6 +25,7 @@ export interface CommandOptionSpec {
   readonly name: string;
   readonly description: string;
   readonly type: "string" | "number" | "boolean";
+  readonly repeatable?: boolean;
   readonly defaultValue?: string | number | boolean;
   readonly env?: string;
 }
@@ -46,6 +47,13 @@ export interface CommandExecutionContext {
   readonly groupSummaries: Readonly<Record<string, GroupMetadata>>;
 }
 
+export interface RawCommandInput {
+  readonly args: Readonly<Record<string, unknown>>;
+  readonly flags: Readonly<Record<string, unknown>>;
+  readonly defaults: Readonly<Record<string, unknown>>;
+  readonly data?: unknown;
+}
+
 export interface CommandDefinition<
   InputSchema extends z.ZodType = z.ZodType,
   OutputSchema extends z.ZodType = z.ZodType,
@@ -63,7 +71,12 @@ export interface CommandDefinition<
   readonly arguments?: readonly CommandArgumentSpec[];
   readonly options?: readonly CommandOptionSpec[];
   readonly environment?: readonly CommandEnvironmentSpec[];
-  readonly confirmPrompt?: string;
+  readonly confirmPrompt?: string | ((input: z.output<InputSchema>) => string);
+  /**
+   * Optional pre-validation hook to map CLI convenience flags into nested or renamed API body
+   * fields and check conflicts against `--data` before Zod validation runs.
+   */
+  readonly normalizeInput?: (raw: RawCommandInput) => Record<string, unknown>;
   readonly input: InputSchema;
   readonly output: OutputSchema;
   renderText(data: z.output<OutputSchema>, style: Style): string;

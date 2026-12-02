@@ -314,4 +314,59 @@ describe("repository SDK alignment", () => {
     });
     expect(issues.join("\n")).toContain("no response body");
   });
+
+  test("requires an explicit null fixture binding on a void SDK route", async () => {
+    const input = await inputs();
+    const voidRoute = {
+      objectDelete: {
+        method: "DELETE",
+        path: "/object",
+        responseSchema: undefined,
+      },
+    };
+    const missingBinding = checkAlignment({
+      ...input,
+      routes: voidRoute,
+      expectedRoutes: ["objectDelete"],
+      bindings: {},
+      fixtures: {},
+    });
+    expect(missingBinding.join("\n")).toContain("missing fixture binding for objectDelete");
+
+    const nonNullBinding = checkAlignment({
+      ...input,
+      routes: voidRoute,
+      expectedRoutes: ["objectDelete"],
+      bindings: { objectDelete: "SPACE_FIXTURE" },
+      fixtures: { SPACE_FIXTURE: fixtures.SPACE_FIXTURE },
+    });
+    expect(nonNullBinding.join("\n")).toContain("fixture binding must be null");
+  });
+
+  test("rejects missing responseSchema or null fixture binding on a non-void SDK route", async () => {
+    const input = await inputs();
+    const missingSchema = checkAlignment({
+      ...input,
+      routes: {
+        spaceGet: {
+          method: "GET",
+          path: "/space",
+          responseSchema: undefined,
+        },
+      },
+      expectedRoutes: ["spaceGet"],
+      bindings: { spaceGet: "SPACE_FIXTURE" },
+      fixtures: { SPACE_FIXTURE: fixtures.SPACE_FIXTURE },
+    });
+    expect(missingSchema.join("\n")).toContain("getSpaceResponseSchema");
+
+    const nullBinding = checkAlignment({
+      ...input,
+      routes: { spaceGet: API_ROUTES.spaceGet },
+      expectedRoutes: ["spaceGet"],
+      bindings: { spaceGet: null },
+      fixtures: {},
+    });
+    expect(nullBinding.join("\n")).toContain("missing fixture binding for spaceGet");
+  });
 });

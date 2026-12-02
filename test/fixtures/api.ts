@@ -1,4 +1,8 @@
-import { getSpaceResponseSchema, getSpaceStructuresResponseSchema } from "@capacities/api";
+import {
+  getObjectResponseSchema,
+  getSpaceResponseSchema,
+  getSpaceStructuresResponseSchema,
+} from "@capacities/api";
 import type { z } from "zod";
 
 /** Documented example fixture for GET /space. */
@@ -54,6 +58,70 @@ export const SPACE_STRUCTURES_FIXTURE: z.output<typeof getSpaceStructuresRespons
   ],
 };
 
+/** Documented example fixture for GET /object. */
+export const OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+  structureId: "9b4f9030-9f5c-4140-8b2f-7102c88e734e",
+  collections: ["1c7d4160-b2cc-4f88-90b5-58281c74d92b"],
+  properties: {
+    title: { type: "title", title: { value: "Designing Data-Intensive Applications" } },
+    author: { type: "text", text: { value: "Martin Kleppmann" } },
+    rating: { type: "number", number: { value: 5 } },
+    status: {
+      type: "label",
+      label: [{ id: "reading", name: "Reading", color: "blue" }],
+    },
+  },
+  blocks: {
+    notes: [
+      {
+        id: "0742d198-776c-4329-8524-9f320908d425",
+        type: "TextBlock",
+        tokens: [{ type: "TextToken", text: "Chapter 1 summary", style: {} }],
+        blocks: [],
+        hierarchy: { key: "Base", val: 0 },
+      },
+    ],
+  },
+};
+
+/** Documented example fixture for POST /object. */
+export const CREATED_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: "2b460909-3c4b-443e-91eb-315c1baf419c",
+  structureId: "RootPage",
+  collections: ["f17f3a74-1c5e-4e43-8a7f-f0c7d0f13c01"],
+  properties: {
+    title: { type: "title", title: { value: "New Page" } },
+  },
+};
+
+/** Documented example fixture for PATCH /object. */
+export const UPDATED_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+  structureId: "9b4f9030-9f5c-4140-8b2f-7102c88e734e",
+  collections: ["1c7d4160-b2cc-4f88-90b5-58281c74d92b"],
+  properties: {
+    title: { type: "title", title: { value: "Updated Title" } },
+    author: { type: "text", text: { value: "Martin Kleppmann" } },
+  },
+};
+
+/** Documented example fixture for POST /object/url. */
+export const URL_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: "4e94a842-d06d-4b20-95b4-5c38b0ef35aa",
+  structureId: "MediaWebResource",
+  collections: [],
+  properties: {
+    title: { type: "title", title: { value: "Example article" } },
+    description: { type: "text", text: { value: "A short summary" } },
+    media_URLReference: { type: "url", url: { value: "https://example.com/article" } },
+  },
+};
+
 // Sanity check at module load time so fixtures never drift from the SDK schemas.
 getSpaceResponseSchema.parse(SPACE_FIXTURE);
 getSpaceStructuresResponseSchema.parse(SPACE_STRUCTURES_FIXTURE);
+getObjectResponseSchema.parse(OBJECT_FIXTURE);
+getObjectResponseSchema.parse(CREATED_OBJECT_FIXTURE);
+getObjectResponseSchema.parse(UPDATED_OBJECT_FIXTURE);
+getObjectResponseSchema.parse(URL_OBJECT_FIXTURE);

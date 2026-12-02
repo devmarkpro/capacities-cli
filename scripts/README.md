@@ -6,7 +6,7 @@ It does not call the Capacities API or rewrite the baseline.
 
 The baseline records all SDK endpoints, including endpoints the CLI does not implement yet.
 The CLI route and fixture bindings are checked separately, so removing an implemented route cannot silently reduce coverage.
-Add a fixture export to `test/fixtures/api.ts` and its route binding to `FIXTURE_BINDINGS` in `check-api-drift.ts` when adding a CLI route.
+Add a fixture export to `test/fixtures/api.ts` and its route binding (or `null` for void-response routes) to `FIXTURE_BINDINGS` in `check-api-drift.ts` when adding a CLI route.
 The check validates every exported fixture and rejects missing or unregistered fixtures.
 
 ## Review an SDK update
