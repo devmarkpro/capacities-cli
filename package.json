@@ -39,7 +39,9 @@
     "build": "bun build src/bin.ts --compile --outfile dist/capacities",
     "check:lockfile": "bun run scripts/check-lockfile-registry.ts",
     "check:specs": "bun run scripts/check-openspec.ts",
-    "check": "bun run lint && bun run typecheck && bun run check:lockfile && bun run check:specs && bun test"
+    "check:api-drift": "bun run scripts/check-api-drift.ts",
+    "check:api-upstream": "bun run scripts/check-api-upstream.ts",
+    "check": "bun run lint && bun run typecheck && bun run check:lockfile && bun run check:specs && bun run check:api-drift && bun test"
   },
   "dependencies": {
     "@capacities/api": "1.2.0",
