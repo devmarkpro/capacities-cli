@@ -24,6 +24,7 @@ export const optionMetadataSchema = z.object({
   name: z.string(),
   description: z.string(),
   type: z.enum(["string", "number", "boolean"]),
+  repeatable: z.boolean().optional(),
   defaultValue: z.union([z.string(), z.number(), z.boolean()]).optional(),
   env: z.string().optional(),
 });

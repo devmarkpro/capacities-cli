@@ -10,6 +10,7 @@ export interface OptionMetadata {
   readonly name: string;
   readonly description: string;
   readonly type: "string" | "number" | "boolean";
+  readonly repeatable?: boolean;
   readonly defaultValue?: string | number | boolean;
   readonly env?: string;
 }

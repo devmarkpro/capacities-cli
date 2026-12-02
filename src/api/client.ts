@@ -93,14 +93,23 @@ export class CapacitiesHttpClient {
     this.userAgent = buildUserAgent(config.version);
   }
 
+  async callRoute(route: ApiRoute<undefined>, options?: RequestOptions): Promise<undefined>;
   async callRoute<ResponseSchema extends z.ZodType>(
     route: ApiRoute<ResponseSchema>,
+    options?: RequestOptions,
+  ): Promise<z.output<ResponseSchema>>;
+  async callRoute<ResponseSchema extends z.ZodType | undefined>(
+    route: ApiRoute<ResponseSchema>,
     options: RequestOptions = {},
-  ): Promise<z.output<ResponseSchema>> {
+  ): Promise<ResponseSchema extends z.ZodType ? z.output<ResponseSchema> : undefined> {
     const raw = await this.request(route.method, route.path, options);
+    if (route.responseSchema === undefined) {
+      return undefined as ResponseSchema extends z.ZodType ? z.output<ResponseSchema> : undefined;
+    }
+
     const parsed = route.responseSchema.safeParse(raw);
     if (parsed.success) {
-      return parsed.data;
+      return parsed.data as ResponseSchema extends z.ZodType ? z.output<ResponseSchema> : undefined;
     }
 
     if (raw === undefined) {
@@ -121,7 +130,7 @@ export class CapacitiesHttpClient {
       code: "response_schema_mismatch",
       message: `API response for ${route.method} ${route.path} did not match the expected SDK schema (${issueSummary}). Returning raw response data.`,
     });
-    return raw as z.output<ResponseSchema>;
+    return raw as ResponseSchema extends z.ZodType ? z.output<ResponseSchema> : undefined;
   }
 
   async request(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<unknown> {
