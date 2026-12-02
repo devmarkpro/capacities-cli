@@ -26,6 +26,7 @@ export class Output {
     private readonly stderr: OutputStream,
     private readonly stdoutStyle: Style,
     private readonly stderrStyle: Style,
+    private readonly resultMode: OutputMode = mode,
   ) {}
 
   /**
@@ -47,7 +48,7 @@ export class Output {
   result<T>(data: T, renderText?: TextRenderer<T>): void {
     const secrets = this.getSecrets();
     const redacted = redactValue(data, secrets);
-    if (this.mode === "text") {
+    if (this.resultMode === "text") {
       const safeForTerminal = sanitizeTerminalValue(redacted);
       const text = renderText
         ? redactTokens(renderText(safeForTerminal, this.stdoutStyle), secrets)

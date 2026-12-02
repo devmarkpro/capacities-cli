@@ -75,6 +75,8 @@ export interface CommandDefinition<
   readonly summary: string;
   readonly description: string;
   readonly examples: readonly CommandExample[];
+  /** Optional default mode for stdout results when the caller passes no explicit output option. */
+  readonly defaultResultMode?: OutputMode;
   readonly effect: CommandEffect;
   readonly idempotent: boolean;
   /** Whether the command supports `--dry-run`. Defaults to true for non-read commands. */

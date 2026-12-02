@@ -17,6 +17,8 @@ Available commands in this release:
 - `capacities objects search` to search objects by title and semantic meaning.
 - `capacities objects structure | tag | collection | time` to list object summaries with cursor pagination or `--all` NDJSON streaming.
 - `capacities schema [command...]` to print a deterministic JSON manifest of every command, its schemas, exit codes and error codes.
+- `capacities completion <bash|zsh|fish|powershell>` to generate dynamic shell tab-completion scripts offline from registered commands and options.
+- `capacities doctor [--check-api]` to inspect local CLI versions, `CAPACITIES_API_URL`, OS keychain state, active token source and optional `/space` connectivity.
 - `capacities version` and `capacities --version` to print version details.
 
 ## Install a release
@@ -62,6 +64,9 @@ printf '%s\n' "$CAPACITIES_API_TOKEN" | ./dist/capacities auth login --json
 # Check active token source and bound space
 ./dist/capacities auth status --pretty
 
+# Diagnose local setup offline (or pass --check-api to probe GET /space)
+./dist/capacities doctor --pretty
+
 # Remove the stored token from the keychain
 ./dist/capacities auth logout --json
 ```
@@ -94,11 +99,31 @@ If you prefer human-readable output in interactive shells, add a shell alias ins
 alias cap='./dist/capacities --pretty'
 ```
 
+### Shell completions
+
+Generate dynamic tab-completion scripts offline from registered commands and options:
+
+```bash
+# Bash
+eval "$(./dist/capacities completion bash)"
+
+# Zsh
+eval "$(./dist/capacities completion zsh)"
+
+# Fish
+./dist/capacities completion fish > ~/.config/fish/completions/capacities.fish
+
+# PowerShell
+./dist/capacities completion powershell | Out-String | Invoke-Expression
+```
+
+Option value completions apply to space-separated flags (for example `--output <TAB>`).
+
 ## Agent usage
 
 ### Output modes and streams
 
-- JSON is the default whether or not stdout is a terminal (`--json` is accepted as an alias).
+- JSON is the default whether or not stdout is a terminal (`--json` is accepted as an alias). As an explicit exception, `capacities completion <shell>` writes the raw completion script to stdout by default and returns `{"shell","script"}` when `--json`, `--output json`, or `--output ndjson` is passed, while stderr errors remain JSON by default.
 - Pass `--pretty` (or `--output text`) for human-readable tables and fields, and `--output ndjson` for line-delimited JSON.
 - Stdout contains only result data. Warnings and errors go to stderr.
 - On failure for non-streaming commands, stdout stays empty and the last line of stderr in JSON or NDJSON mode is a single JSON object: `{"error":{"code":"...","message":"...","exitCode":...,"retryable":...,"hint":"...","details":{...},"nextSteps":[...]}}`. When streaming with `--all` fails mid-stream, earlier NDJSON items stay on stdout and stderr carries the error (for HTTP 429, exit code `5` with `details.nextCursor` and `details.retryAfterSeconds` to resume with `--cursor`).
@@ -111,7 +136,10 @@ alias cap='./dist/capacities --pretty'
 ```bash
 ./dist/capacities schema
 ./dist/capacities schema space get
+./dist/capacities doctor
 ```
+
+`capacities doctor` runs offline with zero network calls by default and exits `0` when the report completes (`ok: false` with `nextSteps` signals failed checks). Pass `--check-api` to verify live `GET /space` connectivity.
 
 ### Semantic exit codes
 

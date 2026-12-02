@@ -1,7 +1,12 @@
 import { Command, CommanderError } from "commander";
 import { z } from "zod";
 import { confirmDestructiveAction } from "../core/confirm";
-import { resolveOutputMode, resolveTimeoutMs, shouldUseColor } from "../core/context";
+import {
+  type OutputMode,
+  resolveOutputMode,
+  resolveTimeoutMs,
+  shouldUseColor,
+} from "../core/context";
 import { createDryRunResult, DryRunInterrupt } from "../core/dry-run";
 import { CliError, type NextStep, toCliError } from "../core/errors";
 import { ExitCode } from "../core/exit-codes";
@@ -296,10 +301,17 @@ export async function runCli(options: {
         const timeoutMs = resolveTimeoutMs(invocation.globalOptions.timeout);
         const stdoutStyle = createStyle(shouldUseColor(runtime.stdout, runtime.env));
         const stderrStyle = createStyle(shouldUseColor(runtime.stderr, runtime.env));
-        output = new Output(mode, runtime.stdout, runtime.stderr, stdoutStyle, stderrStyle);
-        output.registerSecret(runtime.env.CAPACITIES_API_TOKEN);
-
         const def = invocation.command;
+        const resultMode = resolveResultMode(invocation.globalOptions, def, mode);
+        output = new Output(
+          mode,
+          runtime.stdout,
+          runtime.stderr,
+          stdoutStyle,
+          stderrStyle,
+          resultMode,
+        );
+        output.registerSecret(runtime.env.CAPACITIES_API_TOKEN);
         const dryRun = invocation.rawOptions.dryRun === true;
         const yes = invocation.rawOptions.yes === true;
 
@@ -422,7 +434,7 @@ export async function runCli(options: {
             return;
           }
           if (fieldPaths !== undefined) {
-            if (mode === "text") {
+            if (resultMode === "text") {
               output.warning({
                 code: "fields_ignored_in_text_mode",
                 message:
@@ -694,6 +706,18 @@ function extractPositionalPrefix(
     positionals.push(arg);
   }
   return positionals;
+}
+
+function resolveResultMode(
+  globalOptions: GlobalOptionValues,
+  def: AnyCommandDefinition,
+  mode: OutputMode,
+): OutputMode {
+  const hasExplicitOutput =
+    globalOptions.output !== undefined ||
+    globalOptions.json === true ||
+    globalOptions.pretty === true;
+  return hasExplicitOutput ? mode : (def.defaultResultMode ?? mode);
 }
 
 function cleanCommanderMessage(message: string): string {
