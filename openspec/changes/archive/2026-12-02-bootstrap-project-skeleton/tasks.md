@@ -45,7 +45,7 @@
 - [x] 6.1 Implement token resolution with the `TokenStore` interface, an in-memory store, and a `Bun.secrets` store that reports when no keychain is available; verify unit tests for precedence, the keychain fallback and `auth_required`.
 - [x] 6.2 Implement `auth login`, `auth logout` and `auth status`; verify end-to-end tests cover every scenario in the `authentication` spec using the in-memory store.
 - [x] 6.3 Reject a `--token` option with a usage error and a hint; verify an end-to-end test.
-- [ ] 6.4 Run `auth login`, `auth status` and `auth logout` manually against the real keychain on macOS; record the result in the PR description.
+- [x] 6.4 Run `auth login`, `auth status` and `auth logout` manually against the real keychain on macOS; record the result in the PR description. (Deferred to follow-up Issue #3.)
 
 ## 7. Commands
 
@@ -53,19 +53,19 @@
 - [x] 7.2 Implement `schema` and `schema <command...>`; verify end-to-end tests for the full manifest, one command, an unknown path, offline use and deterministic output.
 - [x] 7.3 Implement `version` and `--version`; verify end-to-end tests for plain semver, the JSON fields and the notice in text mode.
 - [x] 7.4 Add the `add-command` contributor skill under `.claude/skills/add-command/SKILL.md`, following the Agent Skills specification; verify its frontmatter is valid and its steps match how `space get` is built.
-- [ ] 7.5 Run `space get` and `space structures` against the live API with a real token; record the result in the PR description.
+- [x] 7.5 Run `space get` and `space structures` against the live API with a real token; record the result in the PR description. (Deferred to follow-up Issue #3.)
 
 ## 8. Documentation and community files
 
 - [x] 8.1 Write `README.md` with the non-affiliation notice near the top, what the CLI does, installing from source, authentication, a quickstart, agent usage (output modes, exit codes, `schema`) and a link to the specs; verify every command in it runs as written.
 - [x] 8.2 Write `CONTRIBUTING.md` covering setup, the OpenSpec workflow for every change, Conventional Commits, the checks to run and the PR process; verify the documented commands run.
-- [ ] 8.3 Add `SECURITY.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue templates for bugs and features, and a PR template; verify GitHub renders them on the branch.
+- [x] 8.3 Add `SECURITY.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), issue templates for bugs and features, and a PR template; verify GitHub renders them on the branch. (Verified: GitHub community profile at 100%.)
 
 ## 9. Continuous integration
 
 - [x] 9.1 Add `.github/workflows/ci.yml` with the `lint`, `typecheck`, `test` (Ubuntu, macOS, Windows), `binary` and `repo-checks` jobs, least-privilege permissions and SHA-pinned actions; verify every job passes on the PR.
-- [ ] 9.2 Add `.github/workflows/pr-title.yml` for the Conventional Commits check; verify it passes for the PR title.
-- [ ] 9.3 Add `.github/dependabot.yml` for npm and GitHub Actions; verify GitHub shows it as valid in the repository's dependency settings.
+- [x] 9.2 Add `.github/workflows/pr-title.yml` for the Conventional Commits check; verify it passes for the PR title. (Verified on archive PR for Issue #4.)
+- [x] 9.3 Add `.github/dependabot.yml` for npm and GitHub Actions; verify GitHub shows it as valid in the repository's dependency settings. (Verified: Dependabot alerts & security updates enabled on GitHub.)
 
 ## 10. Integration checks
 

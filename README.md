@@ -124,7 +124,7 @@ alias cap='./dist/capacities --pretty'
 ## Specifications
 
 The behavioral contract for output, errors, input, discovery, authentication and commands is maintained in [OpenSpec](openspec/).
-See `openspec/changes/bootstrap-project-skeleton/specs/` (and `openspec/specs/` once archived) for the full specifications.
+See `openspec/specs/` for the full shipped specifications.
 
 ## License
 
