@@ -23,6 +23,19 @@ const structuresSchema = z.toJSONSchema(
   }),
 );
 
+const paginatedObjectsSchema = z.toJSONSchema(
+  z.object({
+    items: z.array(
+      z.object({
+        id: z.uuid(),
+        structureId: z.union([z.uuid(), z.enum(["RootPage"])]),
+        title: z.string(),
+      }),
+    ),
+    nextCursor: z.uuid().nullable(),
+  }),
+);
+
 describe("parseFieldPaths", () => {
   test("splits, trims and drops empty entries", () => {
     expect(parseFieldPaths(" id, title ,,")).toEqual(["id", "title"]);
@@ -69,6 +82,29 @@ describe("selectFields", () => {
 
   test("skips optional fields that are absent", () => {
     expect(selectFields({ id: "1" }, ["id", "icon"])).toEqual({ id: "1" });
+  });
+
+  test("applies paths directly to each item of a paginated { items, nextCursor } result", () => {
+    const page = {
+      items: [
+        { id: "1", structureId: "RootPage", title: "Alpha" },
+        { id: "2", structureId: "RootPage", title: "Beta" },
+      ],
+      nextCursor: "00000000-0000-4000-8000-000000000001",
+    };
+
+    expect(selectFields(page, ["id", "title"])).toEqual({
+      items: [
+        { id: "1", title: "Alpha" },
+        { id: "2", title: "Beta" },
+      ],
+      nextCursor: "00000000-0000-4000-8000-000000000001",
+    });
+
+    expect(selectFields({ items: [], nextCursor: null }, ["id"])).toEqual({
+      items: [],
+      nextCursor: null,
+    });
   });
 });
 
@@ -119,5 +155,28 @@ describe("assertFieldPathsExist", () => {
     expect(projected).toEqual({ a: 1 });
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
     expect(({} as Record<string, unknown>).x).toBeUndefined();
+  });
+
+  test("validates paginated { items, nextCursor } fields against item schema and rejects unknown fields", () => {
+    expect(() =>
+      assertFieldPathsExist(["id", "title"], paginatedObjectsSchema as never),
+    ).not.toThrow();
+
+    try {
+      assertFieldPathsExist(["nope"], paginatedObjectsSchema as never);
+      throw new Error("expected a CliError");
+    } catch (error) {
+      expect(error).toBeInstanceOf(CliError);
+      const cliError = error as CliError;
+      expect(cliError.code).toBe("usage_error");
+      expect(cliError.details).toMatchObject({
+        unknown: ["nope"],
+        available: ["id", "structureId", "title"],
+      });
+    }
+
+    expect(() =>
+      assertFieldPathsExist(["__proto__.polluted"], paginatedObjectsSchema as never),
+    ).toThrow(CliError);
   });
 });

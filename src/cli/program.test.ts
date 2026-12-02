@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { DryRunInterrupt } from "../core/dry-run";
+import { CliError } from "../core/errors";
 import { ExitCode } from "../core/exit-codes";
+import { mapApiListPage, paginatedListSchema } from "../core/pagination";
 import {
   type AnyCommandDefinition,
   defineCommand,
@@ -166,6 +168,89 @@ const itemDeleteFixture = defineCommand({
 });
 
 const fixtureCommands: readonly AnyCommandDefinition[] = [spaceGetFixture, itemDeleteFixture];
+
+const paginatedListFixture = defineCommand({
+  path: ["items", "list"],
+  summary: "List items with pagination.",
+  description: "Paginated fixture command for pipeline tests.",
+  effect: "read",
+  idempotent: true,
+  acceptsData: true,
+  options: [
+    {
+      flags: "--tag <id>",
+      name: "tag",
+      field: "tags",
+      description: "Repeatable tag filter.",
+      type: "string",
+      multiple: true,
+    },
+    {
+      flags: "--limit <n>",
+      name: "limit",
+      description: "Max items.",
+      type: "number",
+    },
+    {
+      flags: "--cursor <uuid>",
+      name: "cursor",
+      description: "Cursor.",
+      type: "string",
+    },
+    {
+      flags: "--all",
+      name: "all",
+      description: "Stream all pages.",
+      type: "boolean",
+    },
+  ],
+  examples: [{ command: "capacities items list --all", description: "Stream all items." }],
+  input: z.object({
+    tags: z.array(z.string()).optional(),
+    limit: z.number().int().min(1).max(10).optional(),
+    cursor: z.string().optional(),
+    all: z.boolean().optional(),
+  }),
+  output: paginatedListSchema(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+    }),
+  ),
+  renderText(data) {
+    return data.items.map((item) => item.title).join("\n");
+  },
+  async run(input, context) {
+    const fetchPage = async (cursor: string | undefined) => {
+      if (cursor === "fail-429") {
+        throw new CliError("rate_limited", "Too many requests", {
+          details: { retryAfterSeconds: 12 },
+        });
+      }
+      if (cursor === undefined) {
+        return {
+          results: [{ id: "1", title: (input.tags ?? ["one"]).join(",") }],
+          nextCursor:
+            input.limit === 9
+              ? "fail-429"
+              : input.limit === 8
+                ? null
+                : "00000000-0000-4000-8000-000000000002",
+          hasMore: input.limit !== 8,
+        };
+      }
+      return {
+        results: [{ id: "2", title: "two" }],
+        nextCursor: null,
+        hasMore: false,
+      };
+    };
+    if (input.all === true) {
+      return context.streamPaginated({ initialCursor: input.cursor, fetchPage });
+    }
+    return mapApiListPage(await fetchPage(input.cursor));
+  },
+});
 
 describe("program help and discovery", () => {
   test("root help mentions capacities schema and the non-affiliation notice", async () => {
@@ -431,6 +516,72 @@ describe("execution pipeline", () => {
     const parsed = JSON.parse(stderr());
     expect(parsed.error.code).toBe("usage_error");
     expect(parsed.error.message).toContain("reason");
+  });
+
+  test("supports repeatable options, body-field mapping, strict number parsing and paginated --all streaming", async () => {
+    const multiRun = createTestRuntime();
+    const multiCode = await runCli({
+      argv: ["items", "list", "--tag", "a", "--tag", "b", "--limit", "8", "--fields", "title"],
+      version: "0.1.0",
+      commands: [...fixtureCommands, paginatedListFixture],
+      runtime: multiRun.runtime,
+    });
+    expect(multiCode).toBe(ExitCode.Success);
+    expect(JSON.parse(multiRun.stdout())).toEqual({
+      items: [{ title: "a,b" }],
+      nextCursor: null,
+    });
+
+    const conflictRun = createTestRuntime();
+    const conflictCode = await runCli({
+      argv: ["items", "list", "--tag", "a", "--data", '{"tags":["b"]}'],
+      version: "0.1.0",
+      commands: [...fixtureCommands, paginatedListFixture],
+      runtime: conflictRun.runtime,
+    });
+    expect(conflictCode).toBe(ExitCode.Usage);
+    expect(JSON.parse(conflictRun.stderr()).error.message).toContain("tags");
+
+    const badNumRun = createTestRuntime();
+    const badNumCode = await runCli({
+      argv: ["items", "list", "--limit", "abc"],
+      version: "0.1.0",
+      commands: [...fixtureCommands, paginatedListFixture],
+      runtime: badNumRun.runtime,
+    });
+    expect(badNumCode).toBe(ExitCode.Usage);
+    expect(JSON.parse(badNumRun.stderr()).error.code).toBe("invalid_input");
+
+    const streamRun = createTestRuntime();
+    const streamCode = await runCli({
+      argv: ["items", "list", "--all", "--fields", "id"],
+      version: "0.1.0",
+      commands: [...fixtureCommands, paginatedListFixture],
+      runtime: streamRun.runtime,
+    });
+    expect(streamCode).toBe(ExitCode.Success);
+    expect(streamRun.stderr()).toBe("");
+    expect(
+      streamRun
+        .stdout()
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line)),
+    ).toEqual([{ id: "1" }, { id: "2" }]);
+
+    const rateLimitRun = createTestRuntime();
+    const rateLimitCode = await runCli({
+      argv: ["items", "list", "--all", "--limit", "9"],
+      version: "0.1.0",
+      commands: [...fixtureCommands, paginatedListFixture],
+      runtime: rateLimitRun.runtime,
+    });
+    expect(rateLimitCode).toBe(ExitCode.RateLimited);
+    expect(JSON.parse(rateLimitRun.stdout().trim())).toEqual({ id: "1", title: "one" });
+    const rateLimitErr = JSON.parse(rateLimitRun.stderr()).error;
+    expect(rateLimitErr.code).toBe("rate_limited");
+    expect(rateLimitErr.details.nextCursor).toBe("fail-429");
+    expect(rateLimitErr.details.retryAfterSeconds).toBe(12);
   });
 });
 

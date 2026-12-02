@@ -1,17 +1,20 @@
 import type { AnyCommandDefinition } from "../cli/command";
 import type { GroupMetadata } from "../cli/manifest";
 import { AUTH_COMMANDS } from "./auth";
+import { OBJECTS_COMMANDS } from "./objects";
 import { SCHEMA_COMMANDS } from "./schema";
 import { SPACE_COMMANDS } from "./space";
 import { VERSION_COMMANDS } from "./version";
 
 export const GROUP_SUMMARIES: Readonly<Record<string, GroupMetadata>> = {
   auth: { summary: "Store, inspect and remove the Capacities API token." },
+  objects: { summary: "Search objects and list object summaries in the active space." },
   space: { summary: "Read information about the space bound to the API token." },
 };
 
 export const COMMANDS: readonly AnyCommandDefinition[] = [
   ...AUTH_COMMANDS,
+  ...OBJECTS_COMMANDS,
   ...SPACE_COMMANDS,
   ...SCHEMA_COMMANDS,
   ...VERSION_COMMANDS,

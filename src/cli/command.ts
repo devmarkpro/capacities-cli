@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { OutputMode } from "../core/context";
 import type { Output } from "../core/output";
+import type { ApiListPage, PaginatedResult } from "../core/pagination";
 import type { Style } from "../core/style";
 import type { GroupMetadata } from "./manifest";
 import type { Runtime } from "./runtime";
@@ -27,6 +28,10 @@ export interface CommandOptionSpec {
   readonly type: "string" | "number" | "boolean";
   readonly defaultValue?: string | number | boolean;
   readonly env?: string;
+  /** When true, repeating the option collects values into an array. */
+  readonly multiple?: boolean;
+  /** Optional input/body field name when different from the Commander option name. */
+  readonly field?: string;
 }
 
 export interface CommandEnvironmentSpec {
@@ -44,6 +49,14 @@ export interface CommandExecutionContext {
   readonly argv: readonly string[];
   readonly commands: readonly AnyCommandDefinition[];
   readonly groupSummaries: Readonly<Record<string, GroupMetadata>>;
+  /**
+   * Streams every page of a paginated endpoint as NDJSON items (respecting `--fields` and
+   * enriching mid-stream HTTP 429 errors with `details.nextCursor`).
+   */
+  streamPaginated<Item>(options: {
+    readonly initialCursor?: string | undefined;
+    readonly fetchPage: (cursor: string | undefined) => Promise<ApiListPage<Item>>;
+  }): Promise<PaginatedResult<Item>>;
 }
 
 export interface CommandDefinition<

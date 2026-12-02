@@ -26,6 +26,7 @@ export const optionMetadataSchema = z.object({
   type: z.enum(["string", "number", "boolean"]),
   defaultValue: z.union([z.string(), z.number(), z.boolean()]).optional(),
   env: z.string().optional(),
+  multiple: z.boolean().optional(),
 });
 
 export const commandArgumentSpecSchema = z.object({
@@ -104,7 +105,7 @@ export function compareCodeUnits(left: string, right: string): number {
 }
 
 export function buildCommandManifestEntry(def: AnyCommandDefinition): CommandManifestEntry {
-  const options = [...(def.options ?? [])];
+  const options = (def.options ?? []).map(({ field: _field, ...meta }) => meta);
   if (def.acceptsData === true) {
     options.push(DATA_OPTION);
   }

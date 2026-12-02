@@ -392,6 +392,57 @@ describe("route validation and schema mismatch warnings", () => {
     expect(warnings[0]?.code).toBe("response_schema_mismatch");
   });
 
+  test("serializes nested query parameters with bracket notation and repeated arrays matching @capacities/api", async () => {
+    let seenUrl: URL | undefined;
+    const server = startServer((request) => {
+      seenUrl = new URL(request.url);
+      return Response.json({
+        results: [
+          {
+            id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+            structureId: "RootPage",
+            title: "Project Alpha",
+          },
+        ],
+        nextCursor: null,
+        hasMore: false,
+      });
+    });
+
+    const client = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 2000,
+      baseUrl: server.url.toString(),
+      fetch,
+    });
+
+    const page = await client.callRoute(API_ROUTES.objectsByTime, {
+      query: {
+        mode: "createdAt",
+        range: {
+          from: "2026-01-01T00:00:00.000Z",
+          to: "2026-02-01T00:00:00.000Z",
+        },
+        structureId: ["RootPage", "9b4f9030-9f5c-4140-8b2f-7102c88e734e"],
+        pageSize: 50,
+        cursor: undefined,
+      },
+    });
+
+    expect(page.results).toHaveLength(1);
+    expect(seenUrl?.pathname).toBe("/objects/time");
+    expect(seenUrl?.searchParams.get("mode")).toBe("createdAt");
+    expect(seenUrl?.searchParams.get("range[from]")).toBe("2026-01-01T00:00:00.000Z");
+    expect(seenUrl?.searchParams.get("range[to]")).toBe("2026-02-01T00:00:00.000Z");
+    expect(seenUrl?.searchParams.getAll("structureId")).toEqual([
+      "RootPage",
+      "9b4f9030-9f5c-4140-8b2f-7102c88e734e",
+    ]);
+    expect(seenUrl?.searchParams.get("pageSize")).toBe("50");
+    expect(seenUrl?.searchParams.has("cursor")).toBeFalse();
+  });
+
   test("rejects an empty 200 response for a typed route with api_error", async () => {
     const server = startServer(() => new Response("", { status: 200 }));
     const client = new CapacitiesHttpClient({

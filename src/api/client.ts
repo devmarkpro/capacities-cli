@@ -23,10 +23,17 @@ export interface ApiClientConfig {
   readonly onWarning?: (warning: Warning) => void;
 }
 
+export type QueryValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | readonly (string | number | boolean | null | undefined)[]
+  | { readonly [key: string]: QueryValue };
+
 export interface RequestOptions {
-  readonly query?: Readonly<
-    Record<string, string | number | boolean | readonly string[] | undefined>
-  >;
+  readonly query?: Readonly<Record<string, QueryValue>>;
   readonly body?: unknown;
 }
 
@@ -130,20 +137,7 @@ export class CapacitiesHttpClient {
     const queryRecord: Record<string, string | string[]> = {};
 
     if (options.query !== undefined) {
-      for (const [key, value] of Object.entries(options.query)) {
-        if (value === undefined) continue;
-        if (Array.isArray(value)) {
-          const items = value.map(String);
-          for (const item of items) {
-            url.searchParams.append(key, item);
-          }
-          queryRecord[key] = items;
-        } else {
-          const str = String(value);
-          url.searchParams.append(key, str);
-          queryRecord[key] = str;
-        }
-      }
+      appendQueryParams(url, options.query, queryRecord);
     }
 
     const token = this.config.token;
@@ -212,6 +206,38 @@ export class CapacitiesHttpClient {
         cause: error,
       });
     }
+  }
+}
+
+function appendQueryParams(
+  url: URL,
+  params: Readonly<Record<string, QueryValue>>,
+  queryRecord: Record<string, string | string[]>,
+  prefix?: string,
+): void {
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null) continue;
+    const name = prefix !== undefined ? `${prefix}[${key}]` : key;
+    if (Array.isArray(value)) {
+      const items: string[] = [];
+      for (const item of value) {
+        if (item === undefined || item === null) continue;
+        const str = String(item);
+        url.searchParams.append(name, str);
+        items.push(str);
+      }
+      if (items.length > 0) {
+        queryRecord[name] = items;
+      }
+      continue;
+    }
+    if (typeof value === "object") {
+      appendQueryParams(url, value as Readonly<Record<string, QueryValue>>, queryRecord, name);
+      continue;
+    }
+    const str = String(value);
+    url.searchParams.append(name, str);
+    queryRecord[name] = str;
   }
 }
 

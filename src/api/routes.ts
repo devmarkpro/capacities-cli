@@ -1,4 +1,9 @@
-import { getSpaceResponseSchema, getSpaceStructuresResponseSchema } from "@capacities/api";
+import {
+  getSpaceResponseSchema,
+  getSpaceStructuresResponseSchema,
+  listObjectsResponseSchema,
+  searchObjectsResponseSchema,
+} from "@capacities/api";
 import type { z } from "zod";
 
 export type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
@@ -19,6 +24,31 @@ export const API_ROUTES = {
     method: "GET",
     path: "/space/structures",
     responseSchema: getSpaceStructuresResponseSchema,
+  },
+  objectsSearch: {
+    method: "POST",
+    path: "/objects/search",
+    responseSchema: searchObjectsResponseSchema,
+  },
+  objectsByStructure: {
+    method: "GET",
+    path: "/objects/structure",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByTag: {
+    method: "GET",
+    path: "/objects/tag",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByCollection: {
+    method: "GET",
+    path: "/objects/collection",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByTime: {
+    method: "GET",
+    path: "/objects/time",
+    responseSchema: listObjectsResponseSchema,
   },
 } as const satisfies Record<string, ApiRoute<z.ZodType>>;
 
