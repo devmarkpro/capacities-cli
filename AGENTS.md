@@ -4,6 +4,12 @@
 It is not affiliated with, endorsed by, or maintained by Capacities.
 Never use Capacities branding, the `@capacities` npm scope, or wording that suggests an official tool.
 
+## Start here (mandatory before any action)
+
+**Before making any plan, edit, command addition, or pull request, read `CONTRIBUTING.md` in full.**
+`CONTRIBUTING.md` defines the repository's Spec-Driven Development (OpenSpec) lifecycle, archive-after-merge policy, GitHub issue requirement, checks, and PR process.
+Also check `openspec/specs/` (shipped specs) and `openspec/changes/` (active changes) before modifying CLI behavior.
+
 ## Stack
 
 - Runtime and package manager: Bun 1.4.5 (pinned in `package.json` `packageManager`)
@@ -23,13 +29,13 @@ bun run lint                # Run Biome checks
 bun run format              # Auto-format and apply safe Biome fixes
 bun run typecheck           # Run tsc --noEmit
 bun run check:lockfile      # Confirm bun.lock only uses registry.npmjs.org
+bun run check:specs         # Validate active and archived OpenSpec artifacts (--strict)
 bun run test:unit           # Run unit tests in src/ and scripts/
 bun run test:e2e            # Run subprocess e2e tests against the fake server
 bun test                    # Run all unit and e2e tests
 bun run build               # Compile a standalone binary to dist/capacities
 bun run test:binary         # Compile and run e2e tests against dist/capacities
-bun run check               # Run lint, typecheck, lockfile check and full test suite
-openspec validate --all --strict
+bun run check               # Run lint, typecheck, lockfile check, OpenSpec check and full test suite
 ```
 
 ## Project layout
@@ -46,8 +52,8 @@ src/
 test/
   fixtures/                 API response fixtures validated against @capacities/api schemas
   e2e/                      Fake Capacities server and subprocess test runner
-scripts/                    Repository guard scripts (lockfile registry check)
-openspec/                   Specs and change proposals (source of truth for CLI behavior)
+scripts/                    Repository guard scripts (lockfile registry check, OpenSpec validation)
+openspec/                   Specs, project config (config.yaml) and change proposals (source of truth for CLI behavior)
 .agents/                    Shared review guidelines (review-guidelines.md), generic & Antigravity agents (agents/), and skills symlink
 .claude/                    Claude Code skills (skills/) and project subagents (agents/)
 .cursor/                    Cursor project subagents (agents/)
@@ -57,10 +63,13 @@ openspec/                   Specs and change proposals (source of truth for CLI 
 
 ## OpenSpec workflow
 
-Every behavioral change starts in `openspec/`.
-Check `openspec/specs/` and active changes in `openspec/changes/` before changing command behavior or the agent contract.
-When adding a command, follow the `add-command` skill in `.claude/skills/add-command/SKILL.md`.
-Use Conventional Commits for commits and PR titles, and never commit directly to `main`.
+Follow the full lifecycle in `CONTRIBUTING.md`:
+- Behavioral changes start in `openspec/changes/<change-name>/` (`openspec-explore` → `openspec-propose` → plan review → `openspec-apply-change` → `openspec-update-change` if scope shifts → PR/merge → `openspec-archive-change`).
+- Link the GitHub issue in `proposal.md` and set `x-issue: <N>` in `.openspec.yaml`.
+- Archive changes **only after the PR is merged to `main`** (never archive before merge).
+- Do not hand-edit generated OpenSpec skills under `.claude/skills/openspec-*`; configure rules in `openspec/config.yaml`.
+- When adding a command, follow the `add-command` skill in `.claude/skills/add-command/SKILL.md`.
+- Use Conventional Commits for commits and PR titles, and never commit directly to `main`.
 
 ## Mandatory PR review before opening a pull request
 

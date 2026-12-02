@@ -24,9 +24,9 @@ Fail the review (`REJECT`) immediately if any hard gate is violated:
 Apply OpenSpec's three verification dimensions (**Completeness**, **Correctness**, **Coherence**):
 - **When OpenSpec is required:** Any change that alters observable CLI behavior, adds/changes commands, or touches the agent contract (`cli-output`, `cli-errors`, `cli-input`, `cli-discovery`, `authentication`, `space`, etc.) must have an OpenSpec change under `openspec/changes/<name>/` (or be a documented non-behavioral maintenance change such as a dependency bump or typo fix).
 - **Spec quality:** Requirements use RFC 2119 keywords (`SHALL`/`MUST`/`SHOULD`/`MAY`), describe observable behavior (not internal code details), and have concrete `WHEN`/`THEN` scenarios covering both happy and failure/edge paths.
-- **Completeness:** Every requirement and scenario in the delta specs has corresponding implementation and test coverage. Checked tasks in `tasks.md` match reality.
+- **Completeness:** Every requirement and scenario in the delta specs has corresponding implementation and test coverage. Checked tasks in `tasks.md` match reality. If `.openspec.yaml` carries `x-issue`, it matches the linked GitHub issue.
 - **Correctness:** Implementation matches spec intent and edge cases without silently narrowing, deferring, or dropping specified behavior.
-- **Coherence:** Architectural decisions in `design.md` match the actual code, and `openspec validate --all --strict` passes with zero errors.
+- **Coherence:** Architectural decisions in `design.md` match the actual code, generated OpenSpec skill files under `.claude/skills/openspec-*` are not hand-edited, and `bun run check:specs` (`openspec validate --all --strict` and `openspec validate --archived --strict`) passes with zero errors.
 - **No silent contract exceptions:** Any exception to `cli-output`, `cli-errors`, `cli-input`, or `cli-discovery` must explicitly modify the spec delta.
 
 ### 3. Repository Architecture and `capacities-cli` Contract

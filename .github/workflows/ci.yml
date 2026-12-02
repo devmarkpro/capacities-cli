@@ -131,4 +131,4 @@ jobs:
         run: bun run check:lockfile
 
       - name: Validate OpenSpec artifacts
-        run: bunx @fission-ai/openspec@2.0.0 validate --all --strict
+        run: bun run check:specs

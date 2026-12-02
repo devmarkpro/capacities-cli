@@ -11,8 +11,8 @@ Briefly describe what changed and why.
 
 - [ ] Linked GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`)
 - [ ] Reviewed with the `pr-reviewer` agent (`.agents/review-guidelines.md`) and all blocking and medium findings resolved
-- [ ] `bun run check` passes (lint, typecheck, lockfile registry guard, unit and e2e tests)
+- [ ] `bun run check` passes (lint, typecheck, lockfile registry guard, OpenSpec strict validation, unit and e2e tests)
 - [ ] `bun run test:binary` passes against the compiled binary
-- [ ] `openspec validate --all --strict` passes
 - [ ] New or changed commands include subprocess e2e tests asserting stdout, stderr and exit code
+- [ ] Reminder after merge: archive the OpenSpec change (`openspec-archive-change`) once merged to `main`
 - [ ] Manual verification notes (if applicable, for example keychain or live API checks):

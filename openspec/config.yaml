@@ -12,6 +12,26 @@ context: |
 
 rules:
   proposal:
+    - "Reference the linked GitHub issue (for example `Issue #N`) and add `x-issue: <N>` to `.openspec.yaml`."
     - State what is out of scope.
+    - Keep one logical capability change per proposal; split large work at capability boundaries.
+  specs:
+    - Describe observable CLI behavior (stdout, stderr, exit codes, error codes), never internal implementation details.
+    - Use RFC 2119 keywords (SHALL, MUST, SHOULD, MAY) and include failure and edge-case scenarios, not only happy paths.
+  design:
+    - Explain any departure from the shared `defineCommand` pipeline or `CapacitiesHttpClient`.
+    - Document security, redaction and cross-platform implications for macOS, Linux and Windows.
   tasks:
-    - Every task that adds or changes a command includes end-to-end tests that assert stdout, stderr and the exit code.
+    - Every task that adds or changes a command includes subprocess end-to-end tests that assert stdout, stderr and the exit code.
+    - Include running `bun run check`, `bun run test:binary`, and the read-only `pr-reviewer` agent before opening a PR.
+
+operations:
+  apply:
+    guidance:
+      - Read `CONTRIBUTING.md` and `AGENTS.md` before starting implementation.
+      - Never silently narrow, defer or drop specified behavior; update the planning artifacts first when scope or design changes.
+      - Run `bun run check` and delegate to the read-only `pr-reviewer` subagent before opening or updating a pull request.
+  archive:
+    guidance:
+      - Archive a change only after its pull request has been merged to `main`, so `openspec/specs/` always reflects shipped behavior.
+      - Confirm `bun run check:specs` (`openspec validate --all --strict` and `openspec validate --archived --strict`) passes after archiving.

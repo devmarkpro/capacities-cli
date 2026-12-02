@@ -49,6 +49,9 @@ permissions:
     resource: "bun run check:lockfile"
     effect: allow
   - action: shell
+    resource: "bun run check:specs"
+    effect: allow
+  - action: shell
     resource: "bun test*"
     effect: allow
   - action: shell
