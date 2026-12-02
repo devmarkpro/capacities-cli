@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtemp, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checksumManifest } from "./release-checksums";
+import { checksumManifest, resolveReleaseDirectory } from "./release-checksums";
 
 const tag = "v0.1.0-rc.1";
 const names = [
@@ -46,17 +46,28 @@ describe("release checksums", () => {
     await expect(checksumManifest(tag, directory)).rejects.toThrow("Expected exactly");
   });
 
+  test("rejects release directories outside the working directory", () => {
+    expect(resolveReleaseDirectory(undefined, directory)).toBe(join(directory, "dist", "release"));
+    expect(resolveReleaseDirectory(".", directory)).toBe(directory);
+    expect(() => resolveReleaseDirectory("../outside", directory)).toThrow(
+      "Refusing release directory outside workspace",
+    );
+  });
+
   test("CLI writes and verifies a manifest, then rejects tampered bytes", async () => {
-    const run = (args: string[]) =>
+    const run = (args: string[], dirArg = ".") =>
       Bun.spawnSync(
-        [process.execPath, join(import.meta.dir, "release-checksums.ts"), tag, directory, ...args],
-        { stdout: "pipe", stderr: "pipe" },
+        [process.execPath, join(import.meta.dir, "release-checksums.ts"), tag, dirArg, ...args],
+        { cwd: directory, stdout: "pipe", stderr: "pipe" },
       );
     expect(run([]).exitCode).toBe(0);
     expect(await Bun.file(join(directory, "checksums.txt")).text()).toBe(
       names.map((name) => `${digest}  ${name}\n`).join(""),
     );
     expect(run(["--verify"]).exitCode).toBe(0);
+    const traversal = run([], "../outside");
+    expect(traversal.exitCode).not.toBe(0);
+    expect(traversal.stderr.toString()).toContain("Refusing release directory outside workspace");
     await writeFile(join(directory, names[0] ?? ""), "tampered");
     const failed = run(["--verify"]);
     expect(failed.exitCode).not.toBe(0);

@@ -2,11 +2,26 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
+import { compareCodeUnits } from "../src/core/compare";
 import { artifactName, parseReleaseTag, TARGETS } from "./release";
 
+export function resolveReleaseDirectory(
+  rawDirectory: string | undefined,
+  baseDirectory = process.cwd(),
+): string {
+  const safeBase = resolve(baseDirectory);
+  const target = resolve(safeBase, rawDirectory ?? "dist/release");
+  const safePrefix = safeBase.endsWith(sep) ? safeBase : `${safeBase}${sep}`;
+  assert(
+    target === safeBase || target.startsWith(safePrefix),
+    `Refusing release directory outside workspace: ${rawDirectory}`,
+  );
+  return target;
+}
+
 export async function checksumManifest(tag: string, directory: string): Promise<string> {
-  const expected = TARGETS.map((target) => artifactName(tag, target)).sort();
+  const expected = TARGETS.map((target) => artifactName(tag, target)).sort(compareCodeUnits);
   const entries = await readdir(directory, { withFileTypes: true });
   assert(
     entries.every((entry) => entry.isFile()),
@@ -15,7 +30,7 @@ export async function checksumManifest(tag: string, directory: string): Promise<
   const actual = entries
     .map((entry) => entry.name)
     .filter((name) => name !== "checksums.txt")
-    .sort();
+    .sort(compareCodeUnits);
   assert.deepEqual(actual, expected, "Expected exactly the five release binaries");
 
   const lines: string[] = [];
@@ -31,7 +46,7 @@ export async function checksumManifest(tag: string, directory: string): Promise<
 
 if (import.meta.main) {
   const { tag } = parseReleaseTag(process.argv[2]);
-  const directory = resolve(process.argv[3] ?? "dist/release");
+  const directory = resolveReleaseDirectory(process.argv[3]);
   const mode = process.argv[4];
   assert(mode === undefined || mode === "--verify", "Expected --verify or no mode");
   const manifest = await checksumManifest(tag, directory);

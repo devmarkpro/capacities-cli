@@ -33,9 +33,11 @@ bun run check:lockfile      # Confirm bun.lock only uses registry.npmjs.org
 bun run check:specs         # Validate active and archived OpenSpec artifacts (--strict)
 bun run test:unit           # Run unit tests in src/ and scripts/
 bun run test:e2e            # Run subprocess e2e tests against the fake server
+bun run test:coverage       # Run all tests and write text + LCOV coverage to coverage/
 bun test                    # Run all unit and e2e tests
 bun run build               # Compile a standalone binary to dist/capacities
 bun run test:binary         # Compile and run e2e tests against dist/capacities
+bun run check:coverage      # Verify coverage/lcov.info meets the >=90% line coverage threshold
 bun run check               # Run lint, typecheck, lockfile check, OpenSpec check and full test suite
 ```
 

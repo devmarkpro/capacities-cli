@@ -51,10 +51,12 @@ function sanitizeDryRunRequest(request: DryRunRequest): DryRunRequest {
 }
 
 function redactAuthorization(value: string): string {
-  const bearerMatch = /^Bearer\s+(.+)$/i.exec(value);
-  if (bearerMatch !== null) {
-    const token = bearerMatch[1] ?? "";
-    return token.startsWith("cap-api-") ? "Bearer cap-api-***" : "Bearer ***";
+  const prefixMatch = /^Bearer[\t ]+/i.exec(value);
+  if (prefixMatch !== null) {
+    const token = value.slice(prefixMatch[0].length);
+    if (token.length > 0 && !token.includes("\n") && !token.includes("\r")) {
+      return token.startsWith("cap-api-") ? "Bearer cap-api-***" : "Bearer ***";
+    }
   }
   return "***";
 }

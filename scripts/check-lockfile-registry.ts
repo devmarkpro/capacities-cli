@@ -7,6 +7,8 @@
  * everyone else. This check catches that before it reaches main.
  */
 
+import { compareCodeUnits } from "../src/core/compare";
+
 const ALLOWED_HOSTS = new Set(["registry.npmjs.org"]);
 const URL_PATTERN = /https?:\/\/([^/"'\s]+)/g;
 
@@ -18,7 +20,7 @@ export function findForeignHosts(lockfileText: string): string[] {
       foreignHosts.add(host);
     }
   }
-  return [...foreignHosts].sort();
+  return [...foreignHosts].sort(compareCodeUnits);
 }
 
 if (import.meta.main) {

@@ -1,2 +1,7 @@
 [install]
 registry = "https://registry.npmjs.org/"
+
+[test]
+coverageSkipTestFiles = true
+coveragePathIgnorePatterns = ["test/**"]
+coverageDir = "coverage"

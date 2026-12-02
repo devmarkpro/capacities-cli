@@ -35,6 +35,7 @@
     "test": "bun test",
     "test:unit": "bun test src scripts",
     "test:e2e": "bun test test/e2e",
+    "test:coverage": "bun test --coverage --coverage-reporter=text --coverage-reporter=lcov",
     "test:binary": "bun run build && CAPACITIES_E2E_BINARY=dist/capacities bun test test/e2e",
     "build": "bun build src/bin.ts --compile --outfile dist/capacities",
     "release:build": "bun run scripts/build-release.ts",
@@ -44,6 +45,7 @@
     "check:specs": "bun run scripts/check-openspec.ts",
     "check:api-drift": "bun run scripts/check-api-drift.ts",
     "check:api-upstream": "bun run scripts/check-api-upstream.ts",
+    "check:coverage": "bun run scripts/check-sonar-gate.ts",
     "check": "bun run lint && bun run typecheck && bun run check:lockfile && bun run check:specs && bun run check:api-drift && bun test"
   },
   "dependencies": {

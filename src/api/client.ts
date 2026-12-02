@@ -47,6 +47,14 @@ export function resolveApiBaseUrl(env: Environment): string {
   return validateApiBaseUrl(value);
 }
 
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47) {
+    end--;
+  }
+  return value.slice(0, end);
+}
+
 export function validateApiBaseUrl(rawUrl: string): string {
   let parsed: URL;
   try {
@@ -59,7 +67,7 @@ export function validateApiBaseUrl(rawUrl: string): string {
   }
 
   if (parsed.protocol === "https:") {
-    return rawUrl.replace(/\/+$/, "");
+    return stripTrailingSlashes(rawUrl);
   }
 
   const isLocalHttp =
@@ -79,7 +87,7 @@ export function validateApiBaseUrl(rawUrl: string): string {
     );
   }
 
-  return rawUrl.replace(/\/+$/, "");
+  return stripTrailingSlashes(rawUrl);
 }
 
 export function buildUserAgent(version: string): string {

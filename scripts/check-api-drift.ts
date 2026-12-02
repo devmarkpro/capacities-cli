@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { compareCodeUnits } from "../src/core/compare";
 import { extractContractRoutes, sdkExtractionError as extractionError } from "./api-sdk-contract";
 
 const routeSchema = z
@@ -56,15 +57,57 @@ function hash(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function collectDefinitions(source: string, pattern: RegExp): Map<string, string> {
+const RUNTIME_DEFINITION_START = /^(?:var|const|let|function|class) ([\w$]+)/;
+const RUNTIME_DEFINITION_BOUNDARY = /^(?:var |const |let |function |class |import |export )/;
+const DECL_DEFINITION_START = /^(?:declare (?:const|class|function|enum)|type|interface) ([\w$]+)/;
+const DECL_DEFINITION_BOUNDARY = /^(?:declare |type |interface |import |export )/;
+
+function collectDefinitions(
+  source: string,
+  startPattern: RegExp,
+  boundaryPattern: RegExp,
+): Map<string, string> {
   const definitions = new Map<string, string>();
-  for (const match of source.matchAll(pattern)) {
-    if (match[1]) {
-      const previous = definitions.get(match[1]);
-      definitions.set(match[1], previous ? `${previous}\n${match[0].trim()}` : match[0].trim());
+  let currentName: string | undefined;
+  let currentLines: string[] = [];
+
+  const flush = () => {
+    if (currentName === undefined) return;
+    const body = currentLines.join("\n").trim();
+    const previous = definitions.get(currentName);
+    definitions.set(currentName, previous ? `${previous}\n${body}` : body);
+    currentName = undefined;
+    currentLines = [];
+  };
+
+  for (const line of source.split("\n")) {
+    if (currentName !== undefined && boundaryPattern.test(line)) {
+      flush();
+    }
+    if (currentName === undefined) {
+      const match = startPattern.exec(line);
+      if (match?.[1]) {
+        currentName = match[1];
+        currentLines.push(line);
+      }
+    } else {
+      currentLines.push(line);
     }
   }
+  flush();
   return definitions;
+}
+
+function parseExportAlias(entry: string): readonly [string, string] {
+  const parts = entry.trim().split(/[\t \r\n]+/);
+  if (parts.length === 1) {
+    const name = parts[0] ?? "";
+    return [name, name];
+  }
+  if (parts.length === 3 && parts[1] === "as") {
+    return [parts[0] ?? "", parts[2] ?? ""];
+  }
+  return ["", ""];
 }
 
 function fingerprintDefinition(name: string, definitions: Map<string, string>): string {
@@ -82,9 +125,7 @@ function fingerprintDefinition(name: string, definitions: Map<string, string>): 
     pending.push(...(definition.match(/[A-Za-z_$][\w$]*/g) ?? []));
   }
   return hash(
-    JSON.stringify(
-      [...included].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0)),
-    ),
+    JSON.stringify([...included].sort(([left], [right]) => compareCodeUnits(left, right))),
   );
 }
 
@@ -110,7 +151,7 @@ export function extractSurface(source: string, declarations: string, version: st
     typeSpecifiers.some((entry) => entry[2] !== "zod") ||
     dynamicImport.test(source) ||
     dynamicImport.test(declarations) ||
-    /^\s*\/\/\/\s*<reference\b/m.test(declarations)
+    /^[ \t]*\/\/\/[ \t]*<reference\b/m.test(declarations)
   ) {
     extractionError(
       "only bundled SDK files importing zod are supported; imported chunks or references require an adapter update",
@@ -146,26 +187,30 @@ export function extractSurface(source: string, declarations: string, version: st
   }
   const runtimeDefinitions = collectDefinitions(
     source,
-    /^(?:var|const|let|function|class) ([\w$]+)[\s\S]*?(?=^(?:var |const |let |function |class |import |export )|(?![\s\S]))/gm,
+    RUNTIME_DEFINITION_START,
+    RUNTIME_DEFINITION_BOUNDARY,
   );
   const declaredDefinitions = collectDefinitions(
     declarations,
-    /^(?:declare (?:const|class|function|enum)|type|interface) ([\w$]+)[\s\S]*?(?=^(?:declare |type |interface |import |export )|(?![\s\S]))/gm,
+    DECL_DEFINITION_START,
+    DECL_DEFINITION_BOUNDARY,
   );
+  const declarationAliasMap = new Map<string, string>();
+  for (const item of declarationExports.split(",")) {
+    const [declaredLocal, declaredExported] = parseExportAlias(item);
+    if (declaredLocal && declaredExported && !declarationAliasMap.has(declaredExported)) {
+      declarationAliasMap.set(declaredExported, declaredLocal);
+    }
+  }
   const schemas: Surface["schemas"] = {};
   const publicNames = new Map<string, string>();
   for (const entry of exportList.split(",")) {
-    const [local, exported = local] = entry.trim().split(/\s+as\s+/);
-    if (!local || !exported?.endsWith("Schema")) continue;
+    const [local, exported] = parseExportAlias(entry);
+    if (!local || !exported.endsWith("Schema")) continue;
     if (publicNames.has(local)) extractionError(`ambiguous schema exports for ${local}`);
     publicNames.set(local, exported);
-    const declarationEntry = declarationExports
-      ?.split(",")
-      .map((item) => item.trim())
-      .find((item) => item === exported || item.endsWith(` as ${exported}`));
-    if (!declarationEntry) extractionError(`missing exported schema ${exported} in declarations`);
-    const declarationName = declarationEntry.split(/\s+as\s+/)[0];
-    if (!declarationName) extractionError(`missing declaration for ${exported}`);
+    const declarationName = declarationAliasMap.get(exported);
+    if (!declarationName) extractionError(`missing exported schema ${exported} in declarations`);
     schemas[exported] = hash(
       fingerprintDefinition(declarationName, declaredDefinitions) +
         fingerprintDefinition(local, runtimeDefinitions),
@@ -208,7 +253,9 @@ export function compareSurfaces(before: Surface, after: Surface): string[] {
     ["route", before.routes, after.routes],
     ["schema", before.schemas, after.schemas],
   ] as const) {
-    for (const name of [...new Set([...Object.keys(previous), ...Object.keys(current)])].sort()) {
+    for (const name of [...new Set([...Object.keys(previous), ...Object.keys(current)])].sort(
+      compareCodeUnits,
+    )) {
       if (!Object.hasOwn(previous, name)) issues.push(`new ${kind} ${name}`);
       else if (!Object.hasOwn(current, name)) issues.push(`removed ${kind} ${name}`);
       else if (JSON.stringify(previous[name]) !== JSON.stringify(current[name])) {

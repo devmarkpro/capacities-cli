@@ -8,7 +8,7 @@ function contractTokens(source: string): string[] {
   const start = source.match(/^(?:var|const) publicApiContract = /m);
   if (start?.index === undefined) sdkExtractionError("publicApiContract is absent");
   const tokenPattern =
-    /\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[A-Za-z_$][\w$]*|\d+(?:\.\d+)?|[{}()[\]:,.-]/gy;
+    /\s+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|`(?:\\[\s\S]|[^`\\])*`|[A-Za-z_$][\w$]*|\d+(?:\.\d+)?|[{}()[\]:,.-]/y;
   tokenPattern.lastIndex = start.index + start[0].length;
   const tokens: string[] = [];
   const stack: string[] = [];

@@ -21,6 +21,7 @@ async function project() {
     "scripts/api-sdk-contract.ts",
     "scripts/api-sdk-baseline.json",
     "src/api/routes.ts",
+    "src/core/compare.ts",
     "test/fixtures/api.ts",
   ]) {
     const destination = join(directory, file);
