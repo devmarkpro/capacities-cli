@@ -1,4 +1,7 @@
 import packageJson from "../package.json";
 
-export const CLI_VERSION: string = packageJson.version;
+declare const __CAPACITIES_CLI_VERSION__: string | undefined;
+
+export const CLI_VERSION: string =
+  typeof __CAPACITIES_CLI_VERSION__ === "string" ? __CAPACITIES_CLI_VERSION__ : packageJson.version;
 export const SDK_VERSION: string = packageJson.dependencies["@capacities/api"];

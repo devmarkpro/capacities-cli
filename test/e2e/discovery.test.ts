@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { PUBLIC_API_VERSION } from "@capacities/api";
 import { NON_AFFILIATION_NOTICE } from "../../src/cli/constants";
 import { ExitCode } from "../../src/core/exit-codes";
-import { CLI_VERSION, SDK_VERSION } from "../../src/version";
-import { runCliSubprocess } from "./runner";
+import { SDK_VERSION } from "../../src/version";
+import { EXPECTED_CLI_VERSION, runCliSubprocess } from "./runner";
 
 describe("schema and version commands (subprocess e2e)", () => {
   test("capacities schema works offline and outputs a deterministic sorted manifest", async () => {
@@ -16,7 +16,7 @@ describe("schema and version commands (subprocess e2e)", () => {
 
     const manifest = JSON.parse(first.stdout);
     expect(manifest.name).toBe("capacities");
-    expect(manifest.version).toBe(CLI_VERSION);
+    expect(manifest.version).toBe(EXPECTED_CLI_VERSION);
     expect(manifest.apiVersion).toBe(PUBLIC_API_VERSION);
     expect(manifest.notice).toBe(NON_AFFILIATION_NOTICE);
     expect(manifest.groups).toEqual([
@@ -76,7 +76,7 @@ describe("schema and version commands (subprocess e2e)", () => {
 
     expect(result.exitCode).toBe(ExitCode.Success);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toBe(`${CLI_VERSION}\n`);
+    expect(result.stdout).toBe(`${EXPECTED_CLI_VERSION}\n`);
   });
 
   test("capacities version --json returns version, apiVersion, sdkVersion, runtime and platform", async () => {
@@ -86,7 +86,7 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(result.stderr).toBe("");
     const data = JSON.parse(result.stdout);
     expect(data).toEqual({
-      version: CLI_VERSION,
+      version: EXPECTED_CLI_VERSION,
       apiVersion: PUBLIC_API_VERSION,
       sdkVersion: SDK_VERSION,
       runtime: `bun ${Bun.version}`,
@@ -99,7 +99,7 @@ describe("schema and version commands (subprocess e2e)", () => {
 
     expect(result.exitCode).toBe(ExitCode.Success);
     expect(result.stderr).toBe("");
-    expect(result.stdout).toContain(CLI_VERSION);
+    expect(result.stdout).toContain(EXPECTED_CLI_VERSION);
     expect(result.stdout).toContain(NON_AFFILIATION_NOTICE);
   });
 });

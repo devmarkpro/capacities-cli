@@ -1,5 +1,8 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { CLI_VERSION } from "../../src/version";
+
+export const EXPECTED_CLI_VERSION = process.env.CAPACITIES_E2E_VERSION ?? CLI_VERSION;
 
 export interface CliRunOptions {
   readonly argv: readonly string[];
