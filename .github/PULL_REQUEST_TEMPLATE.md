@@ -7,6 +7,11 @@ Briefly describe what changed and why.
 - OpenSpec change (if applicable): `openspec/changes/<name>/`
 - Does this change modify `cli-output`, `cli-errors`, `cli-input` or `cli-discovery` specs? (Yes / No)
 
+## AI assistance (see `AI_POLICY.md`)
+
+- Tool/model used (or "None"):
+- How the change was reviewed and verified by a human:
+
 ## Verification
 
 - [ ] Linked GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`)

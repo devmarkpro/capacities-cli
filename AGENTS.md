@@ -6,8 +6,9 @@ Never use Capacities branding, the `@capacities` npm scope, or wording that sugg
 
 ## Start here (mandatory before any action)
 
-**Before making any plan, edit, command addition, or pull request, read `CONTRIBUTING.md` in full.**
+**Before making any plan, edit, command addition, or pull request, read `CONTRIBUTING.md` and `AI_POLICY.md` in full.**
 `CONTRIBUTING.md` defines the repository's Spec-Driven Development (OpenSpec) lifecycle, archive-after-merge policy, GitHub issue requirement, checks, and PR process.
+`AI_POLICY.md` defines the human accountability, disclosure, and quality rules for AI-assisted contributions.
 Also check `openspec/specs/` (shipped specs) and `openspec/changes/` (active changes) before modifying CLI behavior.
 
 ## Stack
