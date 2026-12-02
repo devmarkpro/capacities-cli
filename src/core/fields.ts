@@ -42,6 +42,9 @@ export function assertFieldPathsExist(paths: readonly string[], schema: JsonSche
 /**
  * Keeps only the selected paths. A path segment that reaches an array applies the rest of the
  * path to each element, so `structures.id` selects the id of every structure.
+ * Note: when paginated `{ items, nextCursor }` list commands are added, extend `selectFields`
+ * and `assertFieldPathsExist` to apply field paths directly to each element of `items` per the
+ * `cli-output` spec.
  */
 export function selectFields(data: unknown, paths: readonly string[]): unknown {
   return project(data, buildTree(paths));

@@ -15,6 +15,6 @@ We will acknowledge your report within 7 days and coordinate a fix before public
 - Tokens are read only from `CAPACITIES_API_TOKEN` or the OS keychain (`Bun.secrets`) and are never written to plain-text files.
 - Tokens are rejected if passed as CLI flags (such as `--token`).
 - Error messages, warnings and dry-run previews redact tokens beyond the public `cap-api-` prefix.
-- `CAPACITIES_API_URL` rejects non-HTTPS URLs except `localhost` and `127.0.0.1` for local testing.
+- `CAPACITIES_API_URL` rejects non-HTTPS URLs except `localhost`, `127.0.0.1`, and `[::1]` for local testing.
 
 If you find any bypass to these guarantees, please report it through a private security advisory.

@@ -58,6 +58,8 @@ Lefthook runs Biome and `tsc --noEmit` automatically before each commit.
 
 ## Commit messages and pull requests
 
+- Every pull request must link to a GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`).
+- Run the read-only `pr-reviewer` agent (`.agents/review-guidelines.md`, available for `.agents/` / Antigravity, `.claude/`, `.cursor/`, `.opencode/`, and `.codex/`) before opening a PR and resolve all blocking and medium findings.
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commits and PR titles (for example `feat(space): add space get command` or `fix(api): parse Retry-After HTTP dates`).
 - CI checks PR titles against Conventional Commits because pull requests are squash-merged.
 - Open pull requests from a branch, fill out the PR template, and wait for all CI jobs (lint, typecheck, Ubuntu/macOS/Windows tests, compiled binary smoke test and repo checks) to pass.

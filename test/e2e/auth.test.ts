@@ -186,6 +186,24 @@ describe("authentication (in-process with MemoryTokenStore)", () => {
     expect(warningLine.warning.message).toContain("CAPACITIES_API_TOKEN");
   });
 
+  test("auth login rejects malformed /space response with api_error and stores nothing", async () => {
+    const server = startServer({ space: null });
+    const store = new MemoryTokenStore();
+    const ctx = createInProcessRuntime({
+      env: { CAPACITIES_API_URL: server.url },
+      stdinText: server.validToken,
+      tokenStore: store,
+    });
+
+    const code = await runCli(["auth", "login", "--json"], ctx.runtime);
+
+    expect(code).toBe(ExitCode.General);
+    expect(ctx.stdout()).toBe("");
+    expect(await store.get()).toBeUndefined();
+    const lastLine = ctx.stderr().trim().split("\n").at(-1) ?? "";
+    expect(JSON.parse(lastLine).error.code).toBe("api_error");
+  });
+
   test("auth login rejects invalid token without storing it (not_authenticated, exit 3)", async () => {
     const server = startServer();
     const store = new MemoryTokenStore();

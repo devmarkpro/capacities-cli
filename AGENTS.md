@@ -48,7 +48,11 @@ test/
   e2e/                      Fake Capacities server and subprocess test runner
 scripts/                    Repository guard scripts (lockfile registry check)
 openspec/                   Specs and change proposals (source of truth for CLI behavior)
-.claude/skills/             Contributor and workflow skills (.agents/skills symlinks here)
+.agents/                    Shared review guidelines (review-guidelines.md), generic & Antigravity agents (agents/), and skills symlink
+.claude/                    Claude Code skills (skills/) and project subagents (agents/)
+.cursor/                    Cursor project subagents (agents/)
+.opencode/                  OpenCode project subagents (agents/)
+.codex/                     Codex project custom agents (agents/)
 ```
 
 ## OpenSpec workflow
@@ -57,6 +61,19 @@ Every behavioral change starts in `openspec/`.
 Check `openspec/specs/` and active changes in `openspec/changes/` before changing command behavior or the agent contract.
 When adding a command, follow the `add-command` skill in `.claude/skills/add-command/SKILL.md`.
 Use Conventional Commits for commits and PR titles, and never commit directly to `main`.
+
+## Mandatory PR review before opening a pull request
+
+Before opening or updating any pull request, **run the `pr-reviewer` subagent** (fresh context, read-only) against your branch diff and linked GitHub issue:
+
+- Claude Code: delegate to the `pr-reviewer` subagent in `.claude/agents/pr-reviewer.md`.
+- Cursor: delegate to the `pr-reviewer` subagent in `.cursor/agents/pr-reviewer.md` (or `/pr-reviewer`).
+- OpenCode: delegate to the `pr-reviewer` subagent in `.opencode/agents/pr-reviewer.md`.
+- Codex: spawn the `pr-reviewer` custom agent in `.codex/agents/pr-reviewer.toml`.
+- Google Antigravity (`agy`) / generic harnesses: invoke the `pr-reviewer` custom agent in `.agents/agents/pr-reviewer.md` (backed by `.agents/review-guidelines.md`).
+
+Every PR must have a linked GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`).
+Resolve all blocking and medium findings from `pr-reviewer` before opening or requesting merge on the PR.
 
 ## Agent contract rules
 

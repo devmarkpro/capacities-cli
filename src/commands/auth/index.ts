@@ -117,7 +117,19 @@ export const authLoginCommand = defineCommand({
       onWarning: (warning) => context.output.warning(warning),
     });
 
-    const space = await client.callRoute(API_ROUTES.spaceGet);
+    const rawSpace = await client.callRoute(API_ROUTES.spaceGet);
+    const parsedSpace = spaceSummarySchema.safeParse(rawSpace);
+    if (!parsedSpace.success) {
+      throw new CliError(
+        "api_error",
+        "Capacities API returned an unexpected space payload while verifying the token.",
+        {
+          hint: "Verify CAPACITIES_API_URL points to the Capacities API and retry.",
+          details: { endpoint: "/space" },
+        },
+      );
+    }
+    const space = parsedSpace.data;
 
     let changed = true;
     try {
@@ -263,7 +275,19 @@ export const authStatusCommand = defineCommand({
       onWarning: (warning) => context.output.warning(warning),
     });
 
-    const space = await client.callRoute(API_ROUTES.spaceGet);
+    const rawSpace = await client.callRoute(API_ROUTES.spaceGet);
+    const parsedSpace = spaceSummarySchema.safeParse(rawSpace);
+    if (!parsedSpace.success) {
+      throw new CliError(
+        "api_error",
+        "Capacities API returned an unexpected space payload while verifying the token.",
+        {
+          hint: "Verify CAPACITIES_API_URL points to the Capacities API and retry.",
+          details: { endpoint: "/space" },
+        },
+      );
+    }
+    const space = parsedSpace.data;
 
     return {
       source: resolved.source,

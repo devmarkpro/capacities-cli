@@ -9,6 +9,8 @@ Briefly describe what changed and why.
 
 ## Verification
 
+- [ ] Linked GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`)
+- [ ] Reviewed with the `pr-reviewer` agent (`.agents/review-guidelines.md`) and all blocking and medium findings resolved
 - [ ] `bun run check` passes (lint, typecheck, lockfile registry guard, unit and e2e tests)
 - [ ] `bun run test:binary` passes against the compiled binary
 - [ ] `openspec validate --all --strict` passes

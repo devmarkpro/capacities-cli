@@ -46,7 +46,7 @@ export function validateApiBaseUrl(rawUrl: string): string {
     parsed = new URL(rawUrl);
   } catch {
     throw new CliError("insecure_api_url", `Invalid CAPACITIES_API_URL "${rawUrl}".`, {
-      hint: "Set CAPACITIES_API_URL to a valid HTTPS URL (or http://localhost / http://127.0.0.1 for local tests).",
+      hint: "Set CAPACITIES_API_URL to a valid HTTPS URL (or http://localhost, http://127.0.0.1, or http://[::1] for local tests).",
       details: { env: "CAPACITIES_API_URL" },
     });
   }
@@ -66,7 +66,7 @@ export function validateApiBaseUrl(rawUrl: string): string {
       "insecure_api_url",
       `Refusing to send an API token to non-HTTPS URL "${rawUrl}".`,
       {
-        hint: "Use an https:// URL for CAPACITIES_API_URL (plain HTTP is only allowed for localhost and 127.0.0.1).",
+        hint: "Use an https:// URL for CAPACITIES_API_URL (plain HTTP is only allowed for localhost, 127.0.0.1, and [::1]).",
         details: { env: "CAPACITIES_API_URL", protocol: parsed.protocol, host: parsed.hostname },
       },
     );

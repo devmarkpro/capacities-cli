@@ -4,7 +4,7 @@
 
 - [x] 1.1 Upgrade the local Bun to the latest 1.4.x release and verify `bun --version` matches the version pinned in `packageManager`.
 - [x] 1.2 Create `package.json` with the name `@devmarkpro/capacities-cli`, the `capacities` bin, `"private": true`, the pinned `packageManager`, the non-affiliation notice in `description`, and scripts for `dev`, `lint`, `format`, `typecheck`, `test`, `test:e2e`, `build` and `check`; verify `bun run check` runs.
-- [x] 1.3 Add `@capacities/api`, `zod`, `commander` and `@commander-js/extra-typings` as dependencies and TypeScript 7, Biome 2 and Lefthook as development dependencies; verify `bun install` succeeds and `bun.lock` only references `registry.npmjs.org`.
+- [x] 1.3 Add `@capacities/api`, `zod` and `commander` as dependencies and TypeScript 7, Biome 2 and Lefthook as development dependencies; verify `bun install` succeeds and `bun.lock` only references `registry.npmjs.org`.
 - [x] 1.4 Add `tsconfig.json` with `strict`, `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, and `biome.json`; verify `bun run typecheck` and `bun run lint` pass on a placeholder `src/bin.ts`.
 - [x] 1.5 Replace the generic Node `.gitignore` with one for this project and add `.editorconfig` and `.gitattributes`; verify `git status` shows no build output after `bun run build`.
 - [x] 1.6 Add `scripts/check-lockfile-registry.ts` with a unit test; verify it passes on the real `bun.lock` and fails on a fixture that references another registry.
@@ -63,7 +63,7 @@
 
 ## 9. Continuous integration
 
-- [ ] 9.1 Add `.github/workflows/ci.yml` with the `lint`, `typecheck`, `test` (Ubuntu, macOS, Windows), `binary` and `repo-checks` jobs, least-privilege permissions and SHA-pinned actions; verify every job passes on the PR.
+- [x] 9.1 Add `.github/workflows/ci.yml` with the `lint`, `typecheck`, `test` (Ubuntu, macOS, Windows), `binary` and `repo-checks` jobs, least-privilege permissions and SHA-pinned actions; verify every job passes on the PR.
 - [ ] 9.2 Add `.github/workflows/pr-title.yml` for the Conventional Commits check; verify it passes for the PR title.
 - [ ] 9.3 Add `.github/dependabot.yml` for npm and GitHub Actions; verify GitHub shows it as valid in the repository's dependency settings.
 
