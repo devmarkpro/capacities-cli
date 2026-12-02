@@ -2,6 +2,8 @@ import {
   getObjectResponseSchema,
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
+  listObjectsResponseSchema,
+  searchObjectsResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
 
@@ -48,6 +50,31 @@ export const API_ROUTES = {
     method: "POST",
     path: "/object/url",
     responseSchema: getObjectResponseSchema,
+  },
+  objectsSearch: {
+    method: "POST",
+    path: "/objects/search",
+    responseSchema: searchObjectsResponseSchema,
+  },
+  objectsByStructure: {
+    method: "GET",
+    path: "/objects/structure",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByTag: {
+    method: "GET",
+    path: "/objects/tag",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByCollection: {
+    method: "GET",
+    path: "/objects/collection",
+    responseSchema: listObjectsResponseSchema,
+  },
+  objectsByTime: {
+    method: "GET",
+    path: "/objects/time",
+    responseSchema: listObjectsResponseSchema,
   },
 } as const satisfies Record<string, ApiRoute>;
 

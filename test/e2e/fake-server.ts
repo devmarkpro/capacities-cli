@@ -1,11 +1,19 @@
+import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@capacities/api";
+import type { z } from "zod";
 import {
   CREATED_OBJECT_FIXTURE,
   OBJECT_FIXTURE,
+  OBJECT_SEARCH_FIXTURE,
   SPACE_FIXTURE,
   SPACE_STRUCTURES_FIXTURE,
   UPDATED_OBJECT_FIXTURE,
   URL_OBJECT_FIXTURE,
 } from "../fixtures/api";
+import {
+  CURSOR_PAGE_2,
+  CURSOR_PAGE_3,
+  OBJECT_LIST_PAGES_FIXTURE,
+} from "../fixtures/objects-pagination";
 
 export interface RecordedRequest {
   readonly method: string;
@@ -17,6 +25,14 @@ export interface RecordedRequest {
   readonly body: string;
 }
 
+export interface FakeRateLimitRule {
+  /** Trigger HTTP 429 when a request uses this cursor (or `null` for the first page). */
+  readonly cursor: string | null;
+  readonly resetSeconds?: number;
+  readonly limit?: number;
+  readonly pathname?: string;
+}
+
 export interface FakeCapacitiesServerOptions {
   readonly validToken?: string;
   readonly space?: unknown;
@@ -25,6 +41,9 @@ export interface FakeCapacitiesServerOptions {
   readonly createdObject?: unknown;
   readonly updatedObject?: unknown;
   readonly urlObject?: unknown;
+  readonly searchResults?: z.output<typeof searchObjectsResponseSchema>;
+  readonly objectListPages?: readonly z.output<typeof listObjectsResponseSchema>[];
+  readonly rateLimitOn?: FakeRateLimitRule;
   readonly handler?: (request: Request, url: URL) => Response | Promise<Response> | undefined;
 }
 
@@ -45,6 +64,11 @@ export function startFakeCapacitiesServer(
   const createdObject = "createdObject" in options ? options.createdObject : CREATED_OBJECT_FIXTURE;
   const updatedObject = "updatedObject" in options ? options.updatedObject : UPDATED_OBJECT_FIXTURE;
   const urlObject = "urlObject" in options ? options.urlObject : URL_OBJECT_FIXTURE;
+  const searchResults =
+    "searchResults" in options && options.searchResults !== undefined
+      ? options.searchResults
+      : OBJECT_SEARCH_FIXTURE;
+  const objectListPages = options.objectListPages ?? OBJECT_LIST_PAGES_FIXTURE;
   const requests: RecordedRequest[] = [];
 
   const server = Bun.serve({
@@ -121,6 +145,47 @@ export function startFakeCapacitiesServer(
         return Response.json(urlObject);
       }
 
+      if (request.method === "POST" && url.pathname === "/objects/search") {
+        return Response.json(searchResults);
+      }
+
+      if (
+        request.method === "GET" &&
+        (url.pathname === "/objects/structure" ||
+          url.pathname === "/objects/tag" ||
+          url.pathname === "/objects/collection" ||
+          url.pathname === "/objects/time")
+      ) {
+        const cursor = url.searchParams.get("cursor");
+        if (
+          options.rateLimitOn !== undefined &&
+          options.rateLimitOn.cursor === cursor &&
+          (options.rateLimitOn.pathname === undefined ||
+            options.rateLimitOn.pathname === url.pathname)
+        ) {
+          const reset = options.rateLimitOn.resetSeconds ?? 17;
+          const limit = options.rateLimitOn.limit ?? 30;
+          return Response.json(
+            { code: "cap_rate_limit_exceeded", message: "Rate limit exceeded for object listing." },
+            {
+              status: 429,
+              headers: {
+                RateLimit: `limit=${limit}, remaining=0, reset=${reset}`,
+              },
+            },
+          );
+        }
+
+        const page = selectObjectListPage(objectListPages, cursor);
+        if (page === undefined) {
+          return Response.json(
+            { code: "cap_invalid_input", message: `Unknown cursor ${String(cursor)}` },
+            { status: 400 },
+          );
+        }
+        return Response.json(page);
+      }
+
       return Response.json(
         { code: "cap_not_found", message: `Unknown route ${request.method} ${url.pathname}` },
         { status: 404 },
@@ -136,4 +201,22 @@ export function startFakeCapacitiesServer(
       server.stop(true);
     },
   };
+}
+
+function selectObjectListPage(
+  pages: readonly z.output<typeof listObjectsResponseSchema>[],
+  cursor: string | null,
+): z.output<typeof listObjectsResponseSchema> | undefined {
+  if (cursor === null) {
+    return pages[0];
+  }
+  for (let index = 0; index < pages.length - 1; index++) {
+    if (pages[index]?.nextCursor === cursor) {
+      return pages[index + 1];
+    }
+  }
+  // Support default fixture cursors even when a custom page slice is passed.
+  if (cursor === CURSOR_PAGE_2) return pages[1];
+  if (cursor === CURSOR_PAGE_3) return pages[2];
+  return undefined;
 }

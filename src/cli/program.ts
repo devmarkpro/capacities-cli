@@ -13,6 +13,7 @@ import {
 } from "../core/fields";
 import { mergeBody, readDataOption, validateInput } from "../core/input";
 import { Output } from "../core/output";
+import { streamAllPages } from "../core/pagination";
 import { createStyle } from "../core/style";
 import {
   type AnyCommandDefinition,
@@ -214,6 +215,28 @@ function addOptionToCommand(command: Command, option: OptionMetadata): void {
   command.option(option.flags, description);
 }
 
+function coerceCliOptionValue(option: OptionMetadata, raw: unknown): unknown {
+  if (option.type !== "number") {
+    return raw;
+  }
+  if (Array.isArray(raw)) {
+    return raw.map((item) => coerceNumberString(item));
+  }
+  return coerceNumberString(raw);
+}
+
+function coerceNumberString(raw: unknown): unknown {
+  if (typeof raw !== "string") {
+    return raw;
+  }
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return raw;
+  }
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : raw;
+}
+
 function formatCommandHelpFooter(def: AnyCommandDefinition): string {
   const lines: string[] = [""];
   lines.push("Effect:");
@@ -283,15 +306,17 @@ export async function runCli(options: {
         const explicitFlagValues: Record<string, unknown> = {};
         const defaultedFlagValues: Record<string, unknown> = {};
         for (const optSpec of def.options ?? []) {
-          const val = invocation.rawOptions[optSpec.name];
-          if (val === undefined) {
+          const rawVal = invocation.rawOptions[optSpec.name];
+          if (rawVal === undefined) {
             continue;
           }
+          const targetField = optSpec.field ?? optSpec.name;
+          const val = coerceCliOptionValue(optSpec, rawVal);
           const source = invocation.optionSources[optSpec.name];
           if (source === "default") {
-            defaultedFlagValues[optSpec.name] = val;
+            defaultedFlagValues[targetField] = val;
           } else {
-            explicitFlagValues[optSpec.name] = val;
+            explicitFlagValues[targetField] = val;
           }
         }
 
@@ -365,6 +390,7 @@ export async function runCli(options: {
           });
         }
 
+        let streamed = false;
         try {
           const result = await def.run(validatedInput, {
             runtime,
@@ -376,7 +402,25 @@ export async function runCli(options: {
             argv,
             commands,
             groupSummaries,
+            async streamPaginated(streamOptions) {
+              await streamAllPages({
+                initialCursor: streamOptions.initialCursor,
+                fetchPage: streamOptions.fetchPage,
+                responseSchema: streamOptions.responseSchema,
+                output,
+                fieldPaths,
+                argv,
+                programName: CLI_NAME,
+                onStreamStart: () => {
+                  streamed = true;
+                },
+              });
+              return { items: [], nextCursor: null };
+            },
           });
+          if (streamed) {
+            return;
+          }
           if (fieldPaths !== undefined) {
             if (mode === "text") {
               output.warning({

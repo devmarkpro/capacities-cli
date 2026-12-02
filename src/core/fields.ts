@@ -17,19 +17,21 @@ export function parseFieldPaths(value: string): string[] {
 /**
  * Throws a usage error for a path the output schema cannot contain, listing the paths it can.
  * Checking against the schema rather than the data makes the error the same for every response.
+ * For paginated `{ items, nextCursor }` list schemas, paths are validated against each item.
  */
 export function assertFieldPathsExist(paths: readonly string[], schema: JsonSchema): void {
+  const targetSchema = getPaginatedItemSchema(schema, schema) ?? schema;
   const unknown = paths.filter((path) => {
     const segments = path.split(".");
     if (segments.some((segment) => segment === "" || FORBIDDEN_SEGMENTS.has(segment))) {
       return true;
     }
-    return !schemaHasPath(schema, schema, segments);
+    return !schemaHasPath(targetSchema, schema, segments);
   });
   if (unknown.length === 0) {
     return;
   }
-  const available = listFieldPaths(schema);
+  const available = listFieldPaths(targetSchema, schema);
   throw new CliError("usage_error", `Unknown field: ${unknown.join(", ")}.`, {
     hint:
       available.length > 0
@@ -41,13 +43,58 @@ export function assertFieldPathsExist(paths: readonly string[], schema: JsonSche
 
 /**
  * Keeps only the selected paths. A path segment that reaches an array applies the rest of the
- * path to each element, so `structures.id` selects the id of every structure.
- * Note: when paginated `{ items, nextCursor }` list commands are added, extend `selectFields`
- * and `assertFieldPathsExist` to apply field paths directly to each element of `items` per the
- * `cli-output` spec.
+ * path to each element, and for paginated `{ items, nextCursor }` list results the paths apply
+ * directly to each element of `items` while preserving `nextCursor`.
  */
 export function selectFields(data: unknown, paths: readonly string[]): unknown {
-  return project(data, buildTree(paths));
+  const tree = buildTree(paths);
+  if (isPaginatedEnvelope(data)) {
+    return {
+      items: data.items.map((item) => project(item, tree)),
+      nextCursor: data.nextCursor,
+    };
+  }
+  return project(data, tree);
+}
+
+function isPaginatedEnvelope(
+  value: unknown,
+): value is { readonly items: readonly unknown[]; readonly nextCursor: string | null } {
+  if (!isPlainObject(value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  if (keys.length !== 2 || !Object.hasOwn(value, "items") || !Object.hasOwn(value, "nextCursor")) {
+    return false;
+  }
+  return (
+    Array.isArray(value.items) &&
+    (value.nextCursor === null || typeof value.nextCursor === "string")
+  );
+}
+
+function getPaginatedItemSchema(schema: JsonSchema, root: JsonSchema): JsonSchema | undefined {
+  const resolved = resolveRef(schema, root);
+  if (!isSchema(resolved.properties)) {
+    return undefined;
+  }
+  const keys = Object.keys(resolved.properties);
+  if (
+    keys.length !== 2 ||
+    !Object.hasOwn(resolved.properties, "items") ||
+    !Object.hasOwn(resolved.properties, "nextCursor")
+  ) {
+    return undefined;
+  }
+  const itemsProp = resolved.properties.items;
+  if (!isSchema(itemsProp)) {
+    return undefined;
+  }
+  const resolvedItems = resolveRef(itemsProp, root);
+  if (!isSchema(resolvedItems.items)) {
+    return undefined;
+  }
+  return resolvedItems.items;
 }
 
 function buildTree(paths: readonly string[]): FieldTree {
@@ -131,10 +178,10 @@ function childSchemas(schema: JsonSchema, root: JsonSchema, segment: string): Js
   return [];
 }
 
-function listFieldPaths(schema: JsonSchema): string[] {
+function listFieldPaths(schema: JsonSchema, root: JsonSchema = schema): string[] {
   const paths = new Set<string>();
   const visit = (node: JsonSchema, prefix: string, depth: number) => {
-    const resolved = resolveRef(node, schema);
+    const resolved = resolveRef(node, root);
     const branches = combinedBranches(resolved);
     if (branches.length > 0) {
       for (const branch of branches) visit(branch, prefix, depth);

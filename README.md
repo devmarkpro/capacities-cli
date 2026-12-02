@@ -14,6 +14,8 @@ Available commands in this release:
 - `capacities space get` to read the space bound to the active token.
 - `capacities space structures` to list structures, property definitions and collections in the space.
 - `capacities object get | create | update | delete | create-url` to read, create, update, delete and capture Capacities objects.
+- `capacities objects search` to search objects by title and semantic meaning.
+- `capacities objects structure | tag | collection | time` to list object summaries with cursor pagination or `--all` NDJSON streaming.
 - `capacities schema [command...]` to print a deterministic JSON manifest of every command, its schemas, exit codes and error codes.
 - `capacities version` and `capacities --version` to print version details.
 
@@ -99,7 +101,7 @@ alias cap='./dist/capacities --pretty'
 - JSON is the default whether or not stdout is a terminal (`--json` is accepted as an alias).
 - Pass `--pretty` (or `--output text`) for human-readable tables and fields, and `--output ndjson` for line-delimited JSON.
 - Stdout contains only result data. Warnings and errors go to stderr.
-- On failure, stdout stays empty and the last line of stderr in JSON or NDJSON mode is a single JSON object: `{"error":{"code":"...","message":"...","exitCode":...,"retryable":...,"hint":"...","details":{...},"nextSteps":[...]}}`.
+- On failure for non-streaming commands, stdout stays empty and the last line of stderr in JSON or NDJSON mode is a single JSON object: `{"error":{"code":"...","message":"...","exitCode":...,"retryable":...,"hint":"...","details":{...},"nextSteps":[...]}}`. When streaming with `--all` fails mid-stream, earlier NDJSON items stay on stdout and stderr carries the error (for HTTP 429, exit code `5` with `details.nextCursor` and `details.retryAfterSeconds` to resume with `--cursor`).
 - Non-terminal streams never receive ANSI escape codes, and `NO_COLOR=1` or `TERM=dumb` disables color in terminals.
 
 ### Self-discovery with `schema`

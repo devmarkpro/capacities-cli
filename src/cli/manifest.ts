@@ -105,7 +105,7 @@ export function compareCodeUnits(left: string, right: string): number {
 }
 
 export function buildCommandManifestEntry(def: AnyCommandDefinition): CommandManifestEntry {
-  const options = [...(def.options ?? [])];
+  const options = (def.options ?? []).map(({ field: _field, ...meta }) => meta);
   if (def.acceptsData === true) {
     options.push(DATA_OPTION);
   }

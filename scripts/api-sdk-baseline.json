@@ -248,6 +248,31 @@
       "method": "POST",
       "path": "/object/url",
       "fixture": "URL_OBJECT_FIXTURE"
+    },
+    "objectsSearch": {
+      "method": "POST",
+      "path": "/objects/search",
+      "fixture": "OBJECT_SEARCH_FIXTURE"
+    },
+    "objectsByStructure": {
+      "method": "GET",
+      "path": "/objects/structure",
+      "fixture": "OBJECT_LIST_FIXTURE"
+    },
+    "objectsByTag": {
+      "method": "GET",
+      "path": "/objects/tag",
+      "fixture": "OBJECT_LIST_FIXTURE"
+    },
+    "objectsByCollection": {
+      "method": "GET",
+      "path": "/objects/collection",
+      "fixture": "OBJECT_LIST_FIXTURE"
+    },
+    "objectsByTime": {
+      "method": "GET",
+      "path": "/objects/time",
+      "fixture": "OBJECT_LIST_FIXTURE"
     }
   }
 }

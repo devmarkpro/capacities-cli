@@ -2,6 +2,8 @@ import {
   getObjectResponseSchema,
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
+  listObjectsResponseSchema,
+  searchObjectsResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
 
@@ -56,6 +58,40 @@ export const SPACE_STRUCTURES_FIXTURE: z.output<typeof getSpaceStructuresRespons
       collections: [{ id: "1c7d4160-b2cc-4f88-90b5-58281c74d92b", title: "2026 Reading List" }],
     },
   ],
+};
+
+/** Documented example fixture for POST /objects/search. */
+export const OBJECT_SEARCH_FIXTURE: z.output<typeof searchObjectsResponseSchema> = {
+  results: [
+    {
+      id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+      structureId: "RootPage",
+      title: "Project Alpha",
+    },
+    {
+      id: "2c9d61e2-71a4-45c1-a0d5-3f7f4b211002",
+      structureId: "9b4f9030-9f5c-4140-8b2f-7102c88e734e",
+      title: "Architecture Handbook",
+    },
+  ],
+};
+
+/** Documented example fixture for paginated GET /objects/{structure,tag,collection,time}. */
+export const OBJECT_LIST_FIXTURE: z.output<typeof listObjectsResponseSchema> = {
+  results: [
+    {
+      id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+      structureId: "RootPage",
+      title: "Project Alpha",
+    },
+    {
+      id: "2c9d61e2-71a4-45c1-a0d5-3f7f4b211002",
+      structureId: "RootPage",
+      title: "Project Beta",
+    },
+  ],
+  nextCursor: "a793dc41-a1c1-4f38-836e-6527e5a8c016",
+  hasMore: true,
 };
 
 /** Documented example fixture for GET /object. */
@@ -125,3 +161,5 @@ getObjectResponseSchema.parse(OBJECT_FIXTURE);
 getObjectResponseSchema.parse(CREATED_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(UPDATED_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(URL_OBJECT_FIXTURE);
+searchObjectsResponseSchema.parse(OBJECT_SEARCH_FIXTURE);
+listObjectsResponseSchema.parse(OBJECT_LIST_FIXTURE);
