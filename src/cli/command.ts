@@ -64,7 +64,9 @@ export interface RawCommandInput {
   readonly args: Readonly<Record<string, unknown>>;
   readonly flags: Readonly<Record<string, unknown>>;
   readonly defaults: Readonly<Record<string, unknown>>;
-  readonly data?: unknown;
+  readonly dataSource?: string;
+  readonly readData?: () => Promise<unknown>;
+  readonly runtime: Pick<Runtime, "stdin" | "readFile">;
 }
 
 export interface CommandDefinition<
@@ -91,7 +93,9 @@ export interface CommandDefinition<
    * Optional pre-validation hook to map CLI convenience flags into nested or renamed API body
    * fields and check conflicts against `--data` before Zod validation runs.
    */
-  readonly normalizeInput?: (raw: RawCommandInput) => Record<string, unknown>;
+  readonly normalizeInput?: (
+    raw: RawCommandInput,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   readonly input: InputSchema;
   readonly output: OutputSchema;
   renderText(data: z.output<OutputSchema>, style: Style): string;

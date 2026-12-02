@@ -22,6 +22,10 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(manifest.groups).toEqual([
       { name: "auth", summary: "Store, inspect and remove the Capacities API token." },
       { name: "object", summary: "Read, create, update, delete and capture Capacities objects." },
+      {
+        name: "object markdown",
+        summary: "Export, create, and update Capacities objects using Markdown.",
+      },
       { name: "objects", summary: "Search objects and list object summaries in the active space." },
       { name: "space", summary: "Read information about the space bound to the API token." },
     ]);
@@ -41,6 +45,9 @@ describe("schema and version commands (subprocess e2e)", () => {
       "object create-url",
       "object delete",
       "object get",
+      "object markdown create",
+      "object markdown get",
+      "object markdown update",
       "object update",
       "objects collection",
       "objects search",
@@ -69,6 +76,56 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(entry.effect).toBe("read");
     expect(entry.idempotent).toBeTrue();
     expect(entry.outputSchema).toBeObject();
+  });
+
+  test("capacities schema object markdown <subcommand> exposes accurate options and body schemas", async () => {
+    const getResult = await runCliSubprocess({ argv: ["schema", "object", "markdown", "get"] });
+    expect(getResult.exitCode).toBe(ExitCode.Success);
+    const getEntry = JSON.parse(getResult.stdout);
+    expect(getEntry.name).toBe("object markdown get");
+    expect(getEntry.effect).toBe("read");
+    expect(getEntry.idempotent).toBeTrue();
+    expect(getEntry.options).toEqual([]);
+    expect(Object.keys(getEntry.outputSchema.properties)).toEqual([
+      "id",
+      "structureId",
+      "markdown",
+    ]);
+
+    const createResult = await runCliSubprocess({
+      argv: ["schema", "object", "markdown", "create"],
+    });
+    expect(createResult.exitCode).toBe(ExitCode.Success);
+    const createEntry = JSON.parse(createResult.stdout);
+    expect(createEntry.name).toBe("object markdown create");
+    expect(createEntry.effect).toBe("write");
+    expect(createEntry.idempotent).toBeFalse();
+    expect(createEntry.options.map((opt: { name: string }) => opt.name)).toEqual([
+      "structureId",
+      "markdown",
+      "file",
+      "data",
+      "dryRun",
+    ]);
+    expect(Object.keys(createEntry.inputSchema.properties)).toEqual(["structureId", "markdown"]);
+
+    const updateResult = await runCliSubprocess({
+      argv: ["schema", "object", "markdown", "update"],
+    });
+    expect(updateResult.exitCode).toBe(ExitCode.Success);
+    const updateEntry = JSON.parse(updateResult.stdout);
+    expect(updateEntry.name).toBe("object markdown update");
+    expect(updateEntry.effect).toBe("write");
+    expect(updateEntry.idempotent).toBeTrue();
+    expect(updateEntry.options.map((opt: { name: string }) => opt.name)).toEqual([
+      "markdown",
+      "file",
+      "data",
+      "dryRun",
+    ]);
+    expect(Object.keys(updateEntry.inputSchema.properties)).toEqual(["id", "markdown"]);
+    expect(updateEntry.description).toContain("Body content after the frontmatter is ignored");
+    expect(updateEntry.description).toContain("On a whiteboard, only title and tags are updated");
   });
 
   test("capacities schema <unknown> fails with exit code 2 and suggests closest commands", async () => {

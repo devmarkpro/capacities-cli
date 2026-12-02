@@ -333,24 +333,23 @@ export async function runCli(options: {
         }
 
         const hasData = def.acceptsData === true && typeof invocation.rawOptions.data === "string";
-        const parsedData = hasData
-          ? await readDataOption(
-              invocation.rawOptions.data as string,
-              runtime.stdin,
-              runtime.readFile,
-            )
-          : undefined;
+        const dataSource = hasData ? (invocation.rawOptions.data as string) : undefined;
+        const readData =
+          dataSource !== undefined
+            ? () => readDataOption(dataSource, runtime.stdin, runtime.readFile)
+            : undefined;
 
         let candidateInput: Record<string, unknown>;
         if (def.normalizeInput !== undefined) {
-          candidateInput = def.normalizeInput({
+          candidateInput = await def.normalizeInput({
             args: invocation.rawArgs,
             flags: explicitFlagValues,
             defaults: defaultedFlagValues,
-            ...(hasData && { data: parsedData }),
+            ...(dataSource !== undefined && readData !== undefined && { dataSource, readData }),
+            runtime: { stdin: runtime.stdin, readFile: runtime.readFile },
           });
-        } else if (hasData) {
-          candidateInput = mergeBody(parsedData, {
+        } else if (readData !== undefined) {
+          candidateInput = mergeBody(await readData(), {
             ...invocation.rawArgs,
             ...explicitFlagValues,
           });

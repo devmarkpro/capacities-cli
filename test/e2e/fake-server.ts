@@ -2,11 +2,14 @@ import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@ca
 import type { z } from "zod";
 import {
   CREATED_OBJECT_FIXTURE,
+  CREATED_OBJECT_MARKDOWN_FIXTURE,
   OBJECT_FIXTURE,
+  OBJECT_MARKDOWN_FIXTURE,
   OBJECT_SEARCH_FIXTURE,
   SPACE_FIXTURE,
   SPACE_STRUCTURES_FIXTURE,
   UPDATED_OBJECT_FIXTURE,
+  UPDATED_OBJECT_MARKDOWN_FIXTURE,
   URL_OBJECT_FIXTURE,
 } from "../fixtures/api";
 import {
@@ -41,6 +44,9 @@ export interface FakeCapacitiesServerOptions {
   readonly createdObject?: unknown;
   readonly updatedObject?: unknown;
   readonly urlObject?: unknown;
+  readonly objectMarkdown?: unknown;
+  readonly createdObjectMarkdown?: unknown;
+  readonly updatedObjectMarkdown?: unknown;
   readonly searchResults?: z.output<typeof searchObjectsResponseSchema>;
   readonly objectListPages?: readonly z.output<typeof listObjectsResponseSchema>[];
   readonly rateLimitOn?: FakeRateLimitRule;
@@ -64,6 +70,16 @@ export function startFakeCapacitiesServer(
   const createdObject = "createdObject" in options ? options.createdObject : CREATED_OBJECT_FIXTURE;
   const updatedObject = "updatedObject" in options ? options.updatedObject : UPDATED_OBJECT_FIXTURE;
   const urlObject = "urlObject" in options ? options.urlObject : URL_OBJECT_FIXTURE;
+  const objectMarkdown =
+    "objectMarkdown" in options ? options.objectMarkdown : OBJECT_MARKDOWN_FIXTURE;
+  const createdObjectMarkdown =
+    "createdObjectMarkdown" in options
+      ? options.createdObjectMarkdown
+      : CREATED_OBJECT_MARKDOWN_FIXTURE;
+  const updatedObjectMarkdown =
+    "updatedObjectMarkdown" in options
+      ? options.updatedObjectMarkdown
+      : UPDATED_OBJECT_MARKDOWN_FIXTURE;
   const searchResults =
     "searchResults" in options && options.searchResults !== undefined
       ? options.searchResults
@@ -143,6 +159,25 @@ export function startFakeCapacitiesServer(
 
       if (request.method === "POST" && url.pathname === "/object/url") {
         return Response.json(urlObject);
+      }
+
+      if (request.method === "GET" && url.pathname === "/object/markdown") {
+        const id = url.searchParams.get("id");
+        if (id === null || id === "") {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing required query parameter: id." },
+            { status: 400 },
+          );
+        }
+        return Response.json(objectMarkdown);
+      }
+
+      if (request.method === "POST" && url.pathname === "/object/markdown") {
+        return Response.json(createdObjectMarkdown);
+      }
+
+      if (request.method === "PATCH" && url.pathname === "/object/markdown") {
+        return Response.json(updatedObjectMarkdown);
       }
 
       if (request.method === "POST" && url.pathname === "/objects/search") {
