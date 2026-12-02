@@ -40,6 +40,11 @@ const BASELINE_PATH = fileURLToPath(new URL("./api-sdk-baseline.json", import.me
 export const FIXTURE_BINDINGS: Record<string, string> = {
   spaceGet: "SPACE_FIXTURE",
   spaceStructures: "SPACE_STRUCTURES_FIXTURE",
+  objectsSearch: "OBJECT_SEARCH_FIXTURE",
+  objectsByStructure: "OBJECT_LIST_FIXTURE",
+  objectsByTag: "OBJECT_LIST_FIXTURE",
+  objectsByCollection: "OBJECT_LIST_FIXTURE",
+  objectsByTime: "OBJECT_LIST_FIXTURE",
 };
 
 function hash(value: string): string {

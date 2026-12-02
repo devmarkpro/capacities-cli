@@ -1,13 +1,11 @@
 import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@capacities/api";
 import type { z } from "zod";
+import { OBJECT_SEARCH_FIXTURE, SPACE_FIXTURE, SPACE_STRUCTURES_FIXTURE } from "../fixtures/api";
 import {
   CURSOR_PAGE_2,
   CURSOR_PAGE_3,
   OBJECT_LIST_PAGES_FIXTURE,
-  OBJECT_SEARCH_FIXTURE,
-  SPACE_FIXTURE,
-  SPACE_STRUCTURES_FIXTURE,
-} from "../fixtures/api";
+} from "../fixtures/objects-pagination";
 
 export interface RecordedRequest {
   readonly method: string;

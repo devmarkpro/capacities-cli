@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ExitCode } from "../../src/core/exit-codes";
+import { OBJECT_SEARCH_FIXTURE } from "../fixtures/api";
 import {
   CURSOR_PAGE_2,
   CURSOR_PAGE_3,
   OBJECT_LIST_PAGES_FIXTURE,
-  OBJECT_SEARCH_FIXTURE,
-} from "../fixtures/api";
+} from "../fixtures/objects-pagination";
 import { type FakeCapacitiesServer, startFakeCapacitiesServer } from "./fake-server";
 import { runCliSubprocess } from "./runner";
 
