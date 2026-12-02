@@ -1,0 +1,55 @@
+{
+  "name": "@devmarkpro/capacities-cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Agent-friendly command line interface for the Capacities API. A community project, not affiliated with or endorsed by Capacities.",
+  "keywords": [
+    "capacities",
+    "cli",
+    "ai-agents",
+    "pkm"
+  ],
+  "homepage": "https://github.com/devmarkpro/capacities-cli#readme",
+  "bugs": {
+    "url": "https://github.com/devmarkpro/capacities-cli/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/devmarkpro/capacities-cli.git"
+  },
+  "license": "MIT",
+  "author": "Mark Karamyar",
+  "type": "module",
+  "bin": {
+    "capacities": "./src/bin.ts"
+  },
+  "packageManager": "bun@1.4.5",
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "scripts": {
+    "dev": "bun run src/bin.ts",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "test:unit": "bun test src scripts",
+    "test:e2e": "bun test test/e2e",
+    "test:binary": "bun run build && CAPACITIES_E2E_BINARY=dist/capacities bun test test/e2e",
+    "build": "bun build src/bin.ts --compile --outfile dist/capacities",
+    "check:lockfile": "bun run scripts/check-lockfile-registry.ts",
+    "check:specs": "bun run scripts/check-openspec.ts",
+    "check": "bun run lint && bun run typecheck && bun run check:lockfile && bun run check:specs && bun test"
+  },
+  "dependencies": {
+    "@capacities/api": "1.2.0",
+    "commander": "15.1.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "lefthook": "2.2.4",
+    "typescript": "7.0.2"
+  }
+}

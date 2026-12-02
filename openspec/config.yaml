@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  capacities-cli is a community project. It is not affiliated with, endorsed by or maintained by Capacities.
+  Never use Capacities branding, the @capacities npm scope or wording that suggests an official tool.
+  The primary users are AI agents; humans are a secondary audience served through --pretty.
+  Every command must satisfy the cli-output, cli-errors, cli-input and cli-discovery specs. A change that needs an exception must modify those specs explicitly.
+  API request and response shapes come from the official @capacities/api SDK schemas. Do not hand-write API types.
+  The Capacities API has low per-token rate limits (10 requests per minute on some endpoints). Automated tests must use the fake server, never the live API.
+  Designs and tasks must work on macOS, Linux and Windows.
+  The npm registry for this project is registry.npmjs.org. Never commit a lockfile or config that references another registry.
+
+rules:
+  proposal:
+    - "Reference the linked GitHub issue (for example `Issue #N`) and add `x-issue: <N>` to `.openspec.yaml`."
+    - State what is out of scope.
+    - Keep one logical capability change per proposal; split large work at capability boundaries.
+  specs:
+    - Describe observable CLI behavior (stdout, stderr, exit codes, error codes), never internal implementation details.
+    - Use RFC 2119 keywords (SHALL, MUST, SHOULD, MAY) and include failure and edge-case scenarios, not only happy paths.
+  design:
+    - Explain any departure from the shared `defineCommand` pipeline or `CapacitiesHttpClient`.
+    - Document security, redaction and cross-platform implications for macOS, Linux and Windows.
+  tasks:
+    - Every task that adds or changes a command includes subprocess end-to-end tests that assert stdout, stderr and the exit code.
+    - Include running `bun run check`, `bun run test:binary`, and the read-only `pr-reviewer` agent before opening a PR.
+
+operations:
+  apply:
+    guidance:
+      - Read `CONTRIBUTING.md` and `AGENTS.md` before starting implementation.
+      - Never silently narrow, defer or drop specified behavior; update the planning artifacts first when scope or design changes.
+      - Run `bun run check` and delegate to the read-only `pr-reviewer` subagent before opening or updating a pull request.
+  archive:
+    guidance:
+      - Archive a change only after its pull request has been merged to `main`, so `openspec/specs/` always reflects shipped behavior.
+      - Confirm `bun run check:specs` (`openspec validate --all --strict` and `openspec validate --archived --strict`) passes after archiving.

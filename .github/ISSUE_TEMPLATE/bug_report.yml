@@ -1,0 +1,32 @@
+name: Bug report
+description: Report unexpected behavior, incorrect exit codes, or spec violations.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug.
+        Never paste a real `cap-api-...` token into a GitHub issue.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the actual behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Command and reproduction steps
+      description: Paste the exact command you ran (with any token redacted) and its stdout, stderr and exit code.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: Version information
+      description: Output of `capacities version --json` (works offline).
+      render: json
+    validations:
+      required: true
