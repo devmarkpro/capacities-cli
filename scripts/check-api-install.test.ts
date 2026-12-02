@@ -3,6 +3,9 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import packageJson from "../package.json";
+
+const zodVersion = packageJson.dependencies.zod;
 
 async function packageArchive(name: string, version: string, source: string) {
   const archive = new Bun.Archive({
@@ -18,7 +21,7 @@ test("candidate installation fetches a republished SDK despite a stale shared ca
   const sharedCache = join(directory, "shared-cache");
   const v1 = await packageArchive("@capacities/api", "1.2.0", "// old SDK\n");
   const v2 = await packageArchive("@capacities/api", "1.2.0", "// republished SDK\n");
-  const zod = await packageArchive("zod", "4.6.7", "// synthetic install-only zod package\n");
+  const zod = await packageArchive("zod", zodVersion, "// synthetic install-only zod package\n");
   const requests: string[] = [];
   let revision = 1;
   const server = Bun.serve({
@@ -46,7 +49,7 @@ test("candidate installation fetches a republished SDK despite a stale shared ca
           revision === 1 ? v1.integrity : v2.integrity,
         );
       }
-      if (path === "/zod") return metadata("zod", "4.6.7", "/zod.tgz", zod.integrity);
+      if (path === "/zod") return metadata("zod", zodVersion, "/zod.tgz", zod.integrity);
       if (path === "/api-1.tgz") return new Response(v1.bytes);
       if (path === "/api-2.tgz") return new Response(v2.bytes);
       if (path === "/zod.tgz") return new Response(zod.bytes);
@@ -60,7 +63,7 @@ test("candidate installation fetches a republished SDK despite a stale shared ca
       join(seed, "package.json"),
       JSON.stringify({
         private: true,
-        dependencies: { "@capacities/api": "1.2.0", zod: "4.6.7" },
+        dependencies: { "@capacities/api": "1.2.0", zod: zodVersion },
       }),
     );
     const child = Bun.spawn(
