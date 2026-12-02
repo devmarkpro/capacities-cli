@@ -1,0 +1,486 @@
+import { describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { DryRunInterrupt } from "../core/dry-run";
+import { ExitCode } from "../core/exit-codes";
+import {
+  type AnyCommandDefinition,
+  defineCommand,
+  validateCommandDefinition,
+  validateRegistry,
+} from "./command";
+import { NON_AFFILIATION_NOTICE } from "./constants";
+import { buildSchemaManifest } from "./manifest";
+import { runCli } from "./program";
+import type { Runtime, TokenStore } from "./runtime";
+
+function createTestRuntime(
+  overrides: {
+    stdinText?: string;
+    stdinTTY?: boolean;
+    stdoutTTY?: boolean;
+    stderrTTY?: boolean;
+    env?: Record<string, string | undefined>;
+    files?: Record<string, string>;
+  } = {},
+) {
+  const stdoutChunks: string[] = [];
+  const stderrChunks: string[] = [];
+  const files = overrides.files ?? {};
+  let storedToken: string | undefined;
+
+  const tokenStore: TokenStore = {
+    get: async () => storedToken,
+    set: async (token) => {
+      storedToken = token;
+    },
+    delete: async () => {
+      const existed = storedToken !== undefined;
+      storedToken = undefined;
+      return existed;
+    },
+  };
+
+  const runtime: Runtime = {
+    env: overrides.env ?? {},
+    stdout: {
+      isTTY: overrides.stdoutTTY ?? false,
+      write: (text) => stdoutChunks.push(text),
+    },
+    stderr: {
+      isTTY: overrides.stderrTTY ?? false,
+      write: (text) => stderrChunks.push(text),
+    },
+    stdin: {
+      isTTY: overrides.stdinTTY ?? false,
+      readAll: async () => overrides.stdinText ?? "",
+      readSecret: async () => overrides.stdinText ?? "",
+      readLine: async () => overrides.stdinText ?? "",
+    },
+    fetch: async () => new Response("{}"),
+    tokenStore,
+    readFile: async (path) => {
+      const content = files[path];
+      if (content === undefined) throw new Error(`ENOENT: ${path}`);
+      return content;
+    },
+  };
+
+  return {
+    runtime,
+    stdout: () => stdoutChunks.join(""),
+    stderr: () => stderrChunks.join(""),
+  };
+}
+
+const spaceGetFixture = defineCommand({
+  path: ["space", "get"],
+  summary: "Get the space bound to the active token.",
+  description: "Use this command to check which Capacities space your token accesses.",
+  effect: "read",
+  idempotent: true,
+  examples: [
+    {
+      command: "capacities space get --json",
+      description: "Return the space metadata as JSON.",
+    },
+  ],
+  environment: [
+    {
+      name: "CAPACITIES_API_TOKEN",
+      description: "API token used for requests (takes precedence over the keychain).",
+    },
+  ],
+  input: z.object({}),
+  output: z.object({
+    id: z.string(),
+    title: z.string(),
+  }),
+  renderText(data) {
+    return `${data.title} (${data.id})`;
+  },
+  async run() {
+    return { id: "space-1", title: "My Space" };
+  },
+});
+
+const itemDeleteFixture = defineCommand({
+  path: ["item", "delete"],
+  summary: "Delete an item.",
+  description: "Use this command to permanently remove an item by ID.",
+  effect: "destructive",
+  idempotent: true,
+  acceptsData: true,
+  arguments: [
+    {
+      syntax: "<id>",
+      name: "id",
+      description: "Identifier of the item to delete.",
+      required: true,
+    },
+  ],
+  options: [
+    {
+      flags: "--reason <text>",
+      name: "reason",
+      description: "Optional audit reason.",
+      type: "string",
+    },
+    {
+      flags: "--mode <mode>",
+      name: "mode",
+      description: "Delete mode.",
+      type: "string",
+      defaultValue: "soft",
+    },
+  ],
+  examples: [
+    {
+      command: "capacities item delete abc --yes",
+      description: "Delete item abc without prompting.",
+    },
+  ],
+  input: z.object({
+    id: z.string().min(1),
+    reason: z.string().optional(),
+    mode: z.string().optional(),
+  }),
+  output: z.object({
+    changed: z.boolean(),
+    id: z.string(),
+    mode: z.string().optional(),
+  }),
+  renderText(data) {
+    return `Deleted ${data.id}`;
+  },
+  async run(input, context) {
+    if (context.dryRun) {
+      throw new DryRunInterrupt({
+        method: "DELETE",
+        url: `https://api.capacities.io/items/${input.id}`,
+        body: input.reason !== undefined ? { reason: input.reason } : undefined,
+        headers: { Authorization: "Bearer cap-api-secret123" },
+      });
+    }
+    return { changed: true, id: input.id, ...(input.mode !== undefined && { mode: input.mode }) };
+  },
+});
+
+const fixtureCommands: readonly AnyCommandDefinition[] = [spaceGetFixture, itemDeleteFixture];
+
+describe("program help and discovery", () => {
+  test("root help mentions capacities schema and the non-affiliation notice", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["--help"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Success);
+    expect(stderr()).toBe("");
+    expect(stdout()).toContain("capacities schema");
+    expect(stdout()).toContain(NON_AFFILIATION_NOTICE);
+  });
+
+  test("command help includes summary, description, effect, examples, env vars and global options", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["space", "get", "--help"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Success);
+    expect(stderr()).toBe("");
+    expect(stdout()).toContain(spaceGetFixture.summary);
+    expect(stdout()).toContain(spaceGetFixture.description);
+    expect(stdout()).toContain("Effect:");
+    expect(stdout()).toContain("read, idempotent");
+    expect(stdout()).toContain("Examples:");
+    expect(stdout()).toContain("capacities space get --json");
+    expect(stdout()).toContain("CAPACITIES_API_TOKEN");
+    expect(stdout()).toContain("--output <mode>");
+    expect(stdout()).toContain("--fields <paths>");
+  });
+
+  test("--version prints plain semver followed by a newline", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["--version"],
+      version: "1.2.3",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Success);
+    expect(stderr()).toBe("");
+    expect(stdout()).toBe("1.2.3\n");
+  });
+});
+
+describe("unknown commands, options and errors", () => {
+  test("unknown top-level command suggests the closest command in nextSteps", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["spaec", "get"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    expect(stdout()).toBe("");
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.exitCode).toBe(ExitCode.Usage);
+    expect(parsed.error.nextSteps[0].command).toBe("capacities space");
+  });
+
+  test("unknown option fails with exit code 2 and JSON error on stderr", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["space", "get", "--nope"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    expect(stdout()).toBe("");
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+  });
+
+  test("--token is rejected with a usage error pointing to CAPACITIES_API_TOKEN and auth login", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["space", "get", "--token", "cap-api-secret123"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    expect(stdout()).toBe("");
+    expect(stderr()).not.toContain("secret123");
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.hint).toContain("CAPACITIES_API_TOKEN");
+    expect(parsed.error.hint).toContain("capacities auth login");
+  });
+
+  test("group without subcommand fails with usage_error listing its subcommands", async () => {
+    const { runtime, stdout, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["space"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    expect(stdout()).toBe("");
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.nextSteps[0].command).toBe("capacities space get");
+  });
+});
+
+describe("execution pipeline", () => {
+  test("warns when --fields is passed in --pretty text mode", async () => {
+    const run = createTestRuntime();
+    const code = await runCli({
+      argv: ["space", "get", "--pretty", "--fields", "id"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: run.runtime,
+    });
+    expect(code).toBe(ExitCode.Success);
+    expect(run.stderr()).toContain("Warning:");
+    expect(run.stderr()).toContain("--fields");
+  });
+
+  test("selects --fields and rejects unknown fields before running", async () => {
+    const okRun = createTestRuntime();
+    const okCode = await runCli({
+      argv: ["space", "get", "--fields", "id"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: okRun.runtime,
+    });
+    expect(okCode).toBe(ExitCode.Success);
+    expect(JSON.parse(okRun.stdout())).toEqual({ id: "space-1" });
+
+    const badRun = createTestRuntime();
+    const badCode = await runCli({
+      argv: ["space", "get", "--fields", "nope"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: badRun.runtime,
+    });
+    expect(badCode).toBe(ExitCode.Usage);
+    expect(badRun.stdout()).toBe("");
+    const parsed = JSON.parse(badRun.stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.hint).toContain("id");
+    expect(parsed.error.hint).toContain("title");
+  });
+
+  test("destructive command requires --yes when non-interactive, succeeds with --yes and supports --dry-run", async () => {
+    const noYes = createTestRuntime();
+    const noYesCode = await runCli({
+      argv: ["item", "delete", "abc"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: noYes.runtime,
+    });
+    expect(noYesCode).toBe(ExitCode.ConfirmationRequired);
+    expect(noYes.stdout()).toBe("");
+    const noYesErr = JSON.parse(noYes.stderr());
+    expect(noYesErr.error.code).toBe("confirmation_required");
+    expect(noYesErr.error.nextSteps[0].command).toBe("capacities item delete abc --yes");
+
+    const withYes = createTestRuntime();
+    const withYesCode = await runCli({
+      argv: ["item", "delete", "abc", "--yes"],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: withYes.runtime,
+    });
+    expect(withYesCode).toBe(ExitCode.Success);
+    expect(JSON.parse(withYes.stdout())).toEqual({ changed: true, id: "abc", mode: "soft" });
+
+    const dryRun = createTestRuntime();
+    const dryRunCode = await runCli({
+      argv: ["item", "delete", "abc", "--dry-run", "--data", '{"reason":"cleanup"}'],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: dryRun.runtime,
+    });
+    expect(dryRunCode).toBe(ExitCode.Success);
+    expect(dryRun.stdout()).not.toContain("secret123");
+    expect(JSON.parse(dryRun.stdout())).toEqual({
+      dryRun: true,
+      request: {
+        method: "DELETE",
+        url: "https://api.capacities.io/items/abc",
+        body: { reason: "cleanup" },
+        headers: { Authorization: "Bearer cap-api-***" },
+      },
+    });
+  });
+
+  test("conflicting positional argument and --data fails with usage_error", async () => {
+    const { runtime, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["item", "delete", "abc", "--yes", "--data", '{"id":"different"}'],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.message).toContain("id");
+  });
+
+  test("defaulted convenience option does not falsely conflict with --data, while explicit flag does", async () => {
+    const okRun = createTestRuntime();
+    const okCode = await runCli({
+      argv: ["item", "delete", "abc", "--yes", "--data", '{"mode":"hard"}'],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: okRun.runtime,
+    });
+    expect(okCode).toBe(ExitCode.Success);
+    expect(JSON.parse(okRun.stdout())).toEqual({ changed: true, id: "abc", mode: "hard" });
+
+    const conflictRun = createTestRuntime();
+    const conflictCode = await runCli({
+      argv: ["item", "delete", "abc", "--yes", "--mode", "soft", "--data", '{"mode":"hard"}'],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime: conflictRun.runtime,
+    });
+    expect(conflictCode).toBe(ExitCode.Usage);
+    expect(JSON.parse(conflictRun.stderr()).error.message).toContain("mode");
+  });
+
+  test("conflicting convenience flag and --data fails with usage_error", async () => {
+    const { runtime, stderr } = createTestRuntime();
+
+    const code = await runCli({
+      argv: ["item", "delete", "abc", "--yes", "--reason", "A", "--data", '{"reason":"B"}'],
+      version: "0.1.0",
+      commands: fixtureCommands,
+      runtime,
+    });
+
+    expect(code).toBe(ExitCode.Usage);
+    const parsed = JSON.parse(stderr());
+    expect(parsed.error.code).toBe("usage_error");
+    expect(parsed.error.message).toContain("reason");
+  });
+});
+
+describe("registry validation", () => {
+  test("passes for complete command definitions", () => {
+    expect(validateRegistry(fixtureCommands)).toEqual([]);
+  });
+
+  test("fails for a fixture command missing an example", () => {
+    const missingExample = defineCommand({
+      ...spaceGetFixture,
+      path: ["fixture", "no-example"],
+      examples: [],
+    });
+
+    const errors = validateCommandDefinition(missingExample);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]).toContain("example");
+  });
+
+  test("fails when summary or description is missing", () => {
+    const incomplete = defineCommand({
+      ...spaceGetFixture,
+      path: ["fixture", "incomplete"],
+      summary: "",
+      description: "   ",
+    });
+
+    const errors = validateCommandDefinition(incomplete);
+    expect(errors.some((e) => e.includes("summary"))).toBeTrue();
+    expect(errors.some((e) => e.includes("description"))).toBeTrue();
+  });
+});
+
+describe("schema manifest builder", () => {
+  test("sorts commands by name, includes exit codes and error codes, and produces identical bytes across builds", () => {
+    const first = buildSchemaManifest({
+      version: "0.1.0",
+      commands: [spaceGetFixture, itemDeleteFixture],
+    });
+    const second = buildSchemaManifest({
+      version: "0.1.0",
+      commands: [itemDeleteFixture, spaceGetFixture],
+    });
+
+    expect(first.commands.map((cmd) => cmd.name)).toEqual(["item delete", "space get"]);
+    expect(first.exitCodes.length).toBe(10);
+    expect(first.errorCodes.length).toBeGreaterThan(10);
+    expect(first.commands[1]?.inputSchema).toBeDefined();
+    expect(first.commands[1]?.outputSchema).toBeDefined();
+    expect(JSON.stringify(first)).toBe(JSON.stringify(second));
+  });
+});

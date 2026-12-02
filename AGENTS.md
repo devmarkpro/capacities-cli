@@ -1,0 +1,79 @@
+# AGENTS.md
+
+`capacities-cli` is a community command line interface for the Capacities public HTTP API.
+It is not affiliated with, endorsed by, or maintained by Capacities.
+Never use Capacities branding, the `@capacities` npm scope, or wording that suggests an official tool.
+
+## Stack
+
+- Runtime and package manager: Bun 1.4.5 (pinned in `package.json` `packageManager`)
+- Language: strict TypeScript 7 (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`)
+- CLI and schemas: Commander 15, Zod 4, `@capacities/api` (official SDK schemas, error classes and `PUBLIC_API_VERSION`)
+- Linter and formatter: Biome 2
+- Git hooks: Lefthook (runs Biome and TypeScript on pre-commit)
+
+## Commands
+
+Run everything from the repository root:
+
+```bash
+bun run dev -- --help       # Run the CLI from source
+bun run dev -- schema       # Print the machine-readable schema manifest
+bun run lint                # Run Biome checks
+bun run format              # Auto-format and apply safe Biome fixes
+bun run typecheck           # Run tsc --noEmit
+bun run check:lockfile      # Confirm bun.lock only uses registry.npmjs.org
+bun run test:unit           # Run unit tests in src/ and scripts/
+bun run test:e2e            # Run subprocess e2e tests against the fake server
+bun test                    # Run all unit and e2e tests
+bun run build               # Compile a standalone binary to dist/capacities
+bun run test:binary         # Compile and run e2e tests against dist/capacities
+bun run check               # Run lint, typecheck, lockfile check and full test suite
+openspec validate --all --strict
+```
+
+## Project layout
+
+```text
+src/
+  bin.ts                    CLI entrypoint
+  version.ts                CLI and SDK version constants
+  cli/                      Command definitions, registry, Commander wiring, manifest builder, runtime
+  core/                     Agent layer: context, output, errors, exit codes, input, fields, confirm, dry-run, redaction
+  api/                      Thin fetch client, route table, RateLimit parsing, API error mapping
+  auth/                     Token resolution, TokenStore interface, Bun.secrets and in-memory stores
+  commands/                 Command groups: auth, space, schema, version
+test/
+  fixtures/                 API response fixtures validated against @capacities/api schemas
+  e2e/                      Fake Capacities server and subprocess test runner
+scripts/                    Repository guard scripts (lockfile registry check)
+openspec/                   Specs and change proposals (source of truth for CLI behavior)
+.claude/skills/             Contributor and workflow skills (.agents/skills symlinks here)
+```
+
+## OpenSpec workflow
+
+Every behavioral change starts in `openspec/`.
+Check `openspec/specs/` and active changes in `openspec/changes/` before changing command behavior or the agent contract.
+When adding a command, follow the `add-command` skill in `.claude/skills/add-command/SKILL.md`.
+Use Conventional Commits for commits and PR titles, and never commit directly to `main`.
+
+## Agent contract rules
+
+The primary users of this CLI are AI agents; humans are served through `--pretty`.
+Every command must satisfy the `cli-output`, `cli-errors`, `cli-input` and `cli-discovery` specs:
+
+- Output defaults to compact JSON on stdout whether or not stdout is a terminal. Never read output mode from an environment variable.
+- Stdout carries only result data. Warnings, errors and prompts go to stderr. On failure, stdout stays empty and the last line of stderr in JSON/NDJSON mode is `{"error":{...}}`.
+- Handlers return data and never write directly to stdout or stderr.
+- Never write ANSI escape sequences to non-terminal streams, or when `NO_COLOR` is set or `TERM=dumb`.
+- Exit codes follow the fixed table in `src/core/exit-codes.ts` (0 success, 1 general, 2 usage/invalid input, 3 auth/scope, 4 not found, 5 rate limited, 6 quota reached, 7 network/timeout, 8 server error, 9 confirmation required).
+- Never accept API tokens as CLI arguments or options, and never print a token beyond its `cap-api-` prefix.
+- Never retry HTTP 429 automatically; report `rate_limited` with `retryable: true` and `details.retryAfterSeconds`.
+- Validate all inputs locally with Zod before sending any API request, and wrap identifiers with `identifier(...)` from `src/core/input.ts`.
+- Commands that send a request body accept `--data <inline|@file|->` and fail on conflicts with convenience flags.
+- Commands that send mutating API requests support `--dry-run`; destructive commands require `--yes` when non-interactive.
+- API request and response shapes come from `@capacities/api` schemas. Never hand-write API types.
+- Automated tests must run against `test/e2e/fake-server.ts`, never against the live Capacities API (the live API has tight rate limits such as 10 requests per minute).
+- Keep `.npmrc` and `bunfig.toml` pinned to `https://registry.npmjs.org/`. Never commit a `bun.lock` referencing another registry.
+- Keep all code, tests and scripts compatible with macOS, Linux and Windows.

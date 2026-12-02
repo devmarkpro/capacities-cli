@@ -1,0 +1,264 @@
+import { CapacitiesApiError, PUBLIC_API_VERSION } from "@capacities/api";
+import type { z } from "zod";
+import { createAuthRequiredCliError } from "../auth/token-store";
+import { REPOSITORY_URL } from "../cli/constants";
+import type { FetchLike } from "../cli/runtime";
+import { DryRunInterrupt } from "../core/dry-run";
+import { CliError } from "../core/errors";
+import type { Environment } from "../core/io";
+import type { Warning } from "../core/output";
+import { mapCapacitiesApiError } from "./errors";
+import type { ApiRoute, HttpMethod } from "./routes";
+
+export const DEFAULT_CAPACITIES_API_URL = "https://api.capacities.io";
+
+export interface ApiClientConfig {
+  /** Optional in dry-run mode so mutating commands can describe requests without credentials. */
+  readonly token?: string | undefined;
+  readonly version: string;
+  readonly timeoutMs: number;
+  readonly baseUrl?: string;
+  readonly dryRun?: boolean;
+  readonly fetch: FetchLike;
+  readonly onWarning?: (warning: Warning) => void;
+}
+
+export interface RequestOptions {
+  readonly query?: Readonly<
+    Record<string, string | number | boolean | readonly string[] | undefined>
+  >;
+  readonly body?: unknown;
+}
+
+/**
+ * Resolves and validates `CAPACITIES_API_URL`. Non-HTTPS URLs are refused unless they point to
+ * `localhost` or `127.0.0.1`, so an API token is never sent in clear text over the network.
+ */
+export function resolveApiBaseUrl(env: Environment): string {
+  const raw = env.CAPACITIES_API_URL?.trim();
+  const value = raw !== undefined && raw !== "" ? raw : DEFAULT_CAPACITIES_API_URL;
+  return validateApiBaseUrl(value);
+}
+
+export function validateApiBaseUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new CliError("insecure_api_url", `Invalid CAPACITIES_API_URL "${rawUrl}".`, {
+      hint: "Set CAPACITIES_API_URL to a valid HTTPS URL (or http://localhost / http://127.0.0.1 for local tests).",
+      details: { env: "CAPACITIES_API_URL" },
+    });
+  }
+
+  if (parsed.protocol === "https:") {
+    return rawUrl.replace(/\/+$/, "");
+  }
+
+  const isLocalHttp =
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" ||
+      parsed.hostname === "127.0.0.1" ||
+      parsed.hostname === "[::1]");
+
+  if (!isLocalHttp) {
+    throw new CliError(
+      "insecure_api_url",
+      `Refusing to send an API token to non-HTTPS URL "${rawUrl}".`,
+      {
+        hint: "Use an https:// URL for CAPACITIES_API_URL (plain HTTP is only allowed for localhost and 127.0.0.1).",
+        details: { env: "CAPACITIES_API_URL", protocol: parsed.protocol, host: parsed.hostname },
+      },
+    );
+  }
+
+  return rawUrl.replace(/\/+$/, "");
+}
+
+export function buildUserAgent(version: string): string {
+  return `capacities-cli/${version} (community; +${REPOSITORY_URL})`;
+}
+
+/**
+ * Thin HTTP client on top of `fetch` that enforces timeouts across headers and body reads,
+ * community User-Agent, API version header, dry-run interception, response validation and spec
+ * error mapping.
+ */
+export class CapacitiesHttpClient {
+  private readonly baseUrl: string;
+  private readonly userAgent: string;
+
+  constructor(private readonly config: ApiClientConfig) {
+    this.baseUrl = validateApiBaseUrl(config.baseUrl ?? DEFAULT_CAPACITIES_API_URL);
+    this.userAgent = buildUserAgent(config.version);
+  }
+
+  async callRoute<ResponseSchema extends z.ZodType>(
+    route: ApiRoute<ResponseSchema>,
+    options: RequestOptions = {},
+  ): Promise<z.output<ResponseSchema>> {
+    const raw = await this.request(route.method, route.path, options);
+    const parsed = route.responseSchema.safeParse(raw);
+    if (parsed.success) {
+      return parsed.data;
+    }
+
+    if (raw === undefined) {
+      throw new CliError(
+        "api_error",
+        `Capacities API returned an empty response for ${route.method} ${route.path}.`,
+        {
+          hint: "Verify CAPACITIES_API_URL points to the Capacities API and retry.",
+          details: { method: route.method, path: route.path },
+        },
+      );
+    }
+
+    const issueSummary = parsed.error.issues
+      .map((issue) => `${issue.path.map(String).join(".") || "<root>"}: ${issue.message}`)
+      .join("; ");
+    this.config.onWarning?.({
+      code: "response_schema_mismatch",
+      message: `API response for ${route.method} ${route.path} did not match the expected SDK schema (${issueSummary}). Returning raw response data.`,
+    });
+    return raw as z.output<ResponseSchema>;
+  }
+
+  async request(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<unknown> {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const url = new URL(`${this.baseUrl}${normalizedPath}`);
+    const queryRecord: Record<string, string | string[]> = {};
+
+    if (options.query !== undefined) {
+      for (const [key, value] of Object.entries(options.query)) {
+        if (value === undefined) continue;
+        if (Array.isArray(value)) {
+          const items = value.map(String);
+          for (const item of items) {
+            url.searchParams.append(key, item);
+          }
+          queryRecord[key] = items;
+        } else {
+          const str = String(value);
+          url.searchParams.append(key, str);
+          queryRecord[key] = str;
+        }
+      }
+    }
+
+    const token = this.config.token;
+    const headers: Record<string, string> = {
+      Authorization: token !== undefined ? `Bearer ${token}` : "Bearer <token>",
+      "User-Agent": this.userAgent,
+      "X-Capacities-Api-Version": PUBLIC_API_VERSION,
+      Accept: "application/json",
+    };
+
+    const hasBody = method !== "GET" && method !== "DELETE" && options.body !== undefined;
+    if (hasBody) {
+      headers["Content-Type"] = "application/json";
+    }
+
+    // In dry-run mode, never send any request to the API (including preliminary GETs).
+    if (this.config.dryRun === true) {
+      throw new DryRunInterrupt({
+        method,
+        url: url.toString(),
+        ...(Object.keys(queryRecord).length > 0 && { query: queryRecord }),
+        ...(hasBody && { body: options.body }),
+        headers,
+      });
+    }
+
+    if (token === undefined || token.trim() === "") {
+      throw createAuthRequiredCliError();
+    }
+
+    let response: Response;
+    let bodyText: string;
+    try {
+      response = await this.config.fetch(url.toString(), {
+        method,
+        headers,
+        ...(hasBody && { body: JSON.stringify(options.body) }),
+        signal: AbortSignal.timeout(this.config.timeoutMs),
+      });
+      bodyText = response.status === 204 ? "" : await response.text();
+    } catch (error) {
+      throw mapFetchError(error, this.config.timeoutMs);
+    }
+
+    if (!response.ok) {
+      const rawApiCode = extractRawApiCode(bodyText);
+      const replayResponse = new Response(bodyText, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+      const apiError = await CapacitiesApiError.fromResponse(replayResponse);
+      throw mapCapacitiesApiError(apiError, response.headers, rawApiCode);
+    }
+
+    if (response.status === 204 || bodyText.trim() === "") {
+      return undefined;
+    }
+
+    try {
+      return JSON.parse(bodyText) as unknown;
+    } catch (error) {
+      throw new CliError("api_error", "Capacities API returned a non-JSON response.", {
+        hint: "Verify CAPACITIES_API_URL points to the Capacities API.",
+        details: { status: response.status, reason: (error as Error).message },
+        cause: error,
+      });
+    }
+  }
+}
+
+function extractRawApiCode(bodyText: string): string | undefined {
+  if (bodyText.trim() === "") {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(bodyText) as unknown;
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      !Array.isArray(parsed) &&
+      typeof (parsed as { code?: unknown }).code === "string"
+    ) {
+      return (parsed as { code: string }).code;
+    }
+  } catch {
+    // Non-JSON error bodies fall back to SDK status inference.
+  }
+  return undefined;
+}
+
+function mapFetchError(error: unknown, timeoutMs: number): CliError {
+  if (isTimeoutError(error)) {
+    const seconds = timeoutMs / 1000;
+    return new CliError("timeout", `Request timed out after ${seconds}s.`, {
+      hint: "Retry the command or raise the limit with --timeout <seconds>.",
+      details: { timeoutMs },
+      cause: error,
+    });
+  }
+
+  const message = error instanceof Error ? error.message : String(error);
+  return new CliError("network_error", `Could not reach the Capacities API: ${message}`, {
+    hint: "Check your internet connection and CAPACITIES_API_URL, then retry.",
+    cause: error,
+  });
+}
+
+function isTimeoutError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  if (error.name === "TimeoutError" || error.name === "AbortError") {
+    return true;
+  }
+  const code = (error as { code?: unknown }).code;
+  return code === "ABORT_ERR" || code === "ETIMEDOUT";
+}

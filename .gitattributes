@@ -1,0 +1,5 @@
+# Normalize line endings so Biome and tests behave the same on Windows.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary

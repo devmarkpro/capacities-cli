@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  capacities-cli is a community project. It is not affiliated with, endorsed by or maintained by Capacities.
+  Never use Capacities branding, the @capacities npm scope or wording that suggests an official tool.
+  The primary users are AI agents; humans are a secondary audience served through --pretty.
+  Every command must satisfy the cli-output, cli-errors, cli-input and cli-discovery specs. A change that needs an exception must modify those specs explicitly.
+  API request and response shapes come from the official @capacities/api SDK schemas. Do not hand-write API types.
+  The Capacities API has low per-token rate limits (10 requests per minute on some endpoints). Automated tests must use the fake server, never the live API.
+  Designs and tasks must work on macOS, Linux and Windows.
+  The npm registry for this project is registry.npmjs.org. Never commit a lockfile or config that references another registry.
+
+rules:
+  proposal:
+    - State what is out of scope.
+  tasks:
+    - Every task that adds or changes a command includes end-to-end tests that assert stdout, stderr and the exit code.
