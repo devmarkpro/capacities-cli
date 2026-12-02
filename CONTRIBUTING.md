@@ -90,6 +90,8 @@ Lefthook runs Biome and `tsc --noEmit` automatically before each commit.
 - Open pull requests from a branch, fill out the PR template, and wait for all CI jobs (lint, typecheck, Ubuntu/macOS/Windows tests, compiled binary smoke test, and repo checks) to pass.
 - Do not edit `CHANGELOG.md` by hand.
 
+See [Releases](docs/releases.md) for tag-based versioning, generated release notes, local release validation, and the publishing workflow.
+
 ## AI-assisted contributions
 
 AI tools are welcome in this repository under the rules in [AI_POLICY.md](AI_POLICY.md).

@@ -16,6 +16,10 @@ Available commands in this release:
 - `capacities schema [command...]` to print a deterministic JSON manifest of every command, its schemas, exit codes and error codes.
 - `capacities version` and `capacities --version` to print version details.
 
+## Install a release
+
+Standalone downloads, checksum and provenance verification, and macOS/Windows signing limitations are documented in [Releases](docs/releases.md).
+
 ## Install from source
 
 Requires [Bun](https://bun.sh) 1.4.5 or newer (matching `packageManager` in `package.json`).
