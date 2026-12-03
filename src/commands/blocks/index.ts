@@ -122,6 +122,13 @@ async function applyMarkdownFileFlag(
       details: { field: "markdown" },
     });
   }
+  if (base.blocks !== undefined) {
+    const message = "Provide exactly one of `blocks` or `markdown`.";
+    throw new CliError("invalid_input", `Invalid input: ${message}`, {
+      hint: "Fix the listed fields. `capacities schema <command>` shows the expected input.",
+      details: { issues: [{ path: "", message }] },
+    });
+  }
   base.markdown = await readFileOrStdin(
     raw.flags.file,
     raw.runtime.stdin,

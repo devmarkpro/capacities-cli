@@ -158,6 +158,15 @@ describe("blocks commands (in-process)", () => {
         "--data",
         '{"blocks":[{"type":"HorizontalLineBlock"}]}',
       ],
+      [
+        "blocks",
+        "append",
+        OBJECT_ID,
+        "--file",
+        "-",
+        "--data",
+        '{"blocks":[{"type":"HorizontalLineBlock"}]}',
+      ],
     ]) {
       const ctx = createInProcessRuntime({
         env,

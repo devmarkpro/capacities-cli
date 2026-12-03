@@ -222,6 +222,7 @@ describe("blocks append (subprocess e2e)", () => {
 
     const invalidCases: Array<{
       argv: string[];
+      stdin?: CliRunOptions["stdin"];
       expectedCode: string;
       expectedSubstring?: string;
     }> = [
@@ -235,6 +236,20 @@ describe("blocks append (subprocess e2e)", () => {
           "--data",
           '{"blocks":[{"type":"HorizontalLineBlock"}]}',
         ],
+        expectedCode: "invalid_input",
+        expectedSubstring: "blocks",
+      },
+      {
+        argv: [
+          "blocks",
+          "append",
+          OBJECT_ID,
+          "--data",
+          '{"blocks":[{"type":"HorizontalLineBlock"}]}',
+          "--file",
+          "-",
+        ],
+        stdin: "open-idle",
         expectedCode: "invalid_input",
         expectedSubstring: "blocks",
       },
@@ -287,6 +302,7 @@ describe("blocks append (subprocess e2e)", () => {
     for (const testCase of invalidCases) {
       const result = await runCliSubprocess({
         argv: testCase.argv,
+        ...(testCase.stdin !== undefined && { stdin: testCase.stdin }),
         env: {
           CAPACITIES_API_URL: server.url,
           CAPACITIES_API_TOKEN: server.validToken,
@@ -618,17 +634,33 @@ describe("blocks daily-note-append (subprocess e2e)", () => {
     const server = startServer();
     const dailyPath = createTempFile("daily-conflict.md", "Hi");
 
-    for (const argv of [
-      [
-        "blocks",
-        "daily-note-append",
-        "--data",
-        '{"blocks":[{"type":"HorizontalLineBlock"}],"markdown":"Both"}',
-      ],
-      ["blocks", "daily-note-append"],
+    for (const testCase of [
+      {
+        argv: [
+          "blocks",
+          "daily-note-append",
+          "--data",
+          '{"blocks":[{"type":"HorizontalLineBlock"}],"markdown":"Both"}',
+        ],
+      },
+      {
+        argv: [
+          "blocks",
+          "daily-note-append",
+          "--data",
+          '{"blocks":[{"type":"HorizontalLineBlock"}]}',
+          "--file",
+          "-",
+        ],
+        stdin: "open-idle" as const,
+      },
+      {
+        argv: ["blocks", "daily-note-append"],
+      },
     ]) {
       const result = await runCliSubprocess({
-        argv,
+        argv: testCase.argv,
+        ...(testCase.stdin !== undefined && { stdin: testCase.stdin }),
         env: { CAPACITIES_API_URL: server.url, CAPACITIES_API_TOKEN: server.validToken },
       });
       expect(result.exitCode).toBe(ExitCode.Usage);
