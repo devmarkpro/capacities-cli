@@ -13,7 +13,7 @@
 
 - [x] 3.1 Run `bun run check`, `bun run test:coverage`, `bun run check:coverage`, and `bun run test:binary`; confirm at least 90% line coverage and zero lint, type, spec, or test failures.
 - [x] 3.2 Run the read-only `pr-reviewer` subagent in fresh context against Issue `#29` and the branch diff; resolve all blocking and medium findings.
-- [ ] 3.3 Open a Conventional Commits PR (`fix(release): ...`) linking `Closes #29` with the PR template and AI disclosure, and verify all CI jobs pass including `SonarQube Cloud` (`new_violations=0`, `new_coverage>=90%`, and 0 open `tssecurity:S8707` vulnerabilities).
+- [x] 3.3 Open a Conventional Commits PR (`fix(release): ...`) linking `Closes #29` with the PR template and AI disclosure, and verify all CI jobs pass including `SonarQube Cloud` (`new_violations=0`, `new_coverage>=90%`, and 0 open `tssecurity:S8707` vulnerabilities).
 
 ## Workflow follow-up
 
