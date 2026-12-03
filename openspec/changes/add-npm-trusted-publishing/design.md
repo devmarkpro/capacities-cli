@@ -58,10 +58,10 @@ Staging from `scripts/stage-npm.ts` reads shared metadata (author, license, repo
 Place the launcher source at `npm/bin/capacities.js` (copied into the staged meta package at `bin/capacities.js`) as a plain CommonJS script starting with `#!/usr/bin/env node` and zero third-party dependencies.
 The launcher:
 1. Maps `process.platform` and `process.arch` to one of the five supported package names and binary filenames (`bin/capacities.exe` on `win32`, `bin/capacities` otherwise).
-2. Resolves the installed platform package via `require.resolve("<pkg>/package.json")` rather than assuming a hoisted `node_modules` layout, so it works across npm, pnpm, yarn, and bun.
-3. Ignores `SIGINT` in the parent process while the child runs (preventing a Ctrl+C double-exit race on Windows where both processes share a console) and spawns the binary with `spawnSync(binPath, process.argv.slice(2), { stdio: "inherit", windowsHide: true })`.
-4. Forwards `result.status` directly, or re-raises `result.signal` via `process.kill(process.pid, result.signal)` so shell exit codes match the underlying binary.
-5. On unsupported OS/arch, missing optional platform package (`--no-optional` / `--omit=optional`), or spawn `ENOENT`/`EACCES` (such as a glibc binary on Alpine musl where a package manager ignored `"libc"`), writes nothing to stdout, emits a structured error on stderr, and exits `1`.
+2. Resolves the installed platform package via `require.resolve("<pkg>/package.json")` rather than assuming a hoisted `node_modules` layout, so it works across npm, pnpm, yarn, and bun, and verifies that the resolved platform package version matches the meta package's own `package.json` version (emitting `unsupported_platform` with `errorCode: "VERSION_MISMATCH"` on mismatch instead of running an unrelated version).
+3. Spawns the binary asynchronously with `spawn(binPath, process.argv.slice(2), { stdio: "inherit", windowsHide: true })`, forwards `SIGTERM` and `SIGHUP` to the child so it is never left orphaned, ignores `SIGINT` in the parent while the child runs (preventing a Ctrl+C double-exit race on Windows where both processes share a console), and removes all signal listeners when the child exits or fails to spawn.
+4. Forwards `code` directly, or re-raises `signal` via `process.kill(process.pid, signal)` after cleaning up listeners so shell exit codes match the underlying binary.
+5. On unsupported OS/arch, missing optional platform package (`--no-optional` / `--omit=optional`), version mismatch, or spawn `ENOENT`/`EACCES` (such as a glibc binary on Alpine musl where a package manager ignored `"libc"`), writes nothing to stdout, emits a structured error on stderr, and exits `1`.
 
 Error formatting mirrors the `cli-errors` envelope: by default stderr receives one JSON line `{"error":{"code":"unsupported_platform","message":"...","exitCode":1,"retryable":false,"hint":"...","details":{...}}}` naming the detected platform, expected package, and GitHub Releases fallback.
 Because `unsupported_platform` can only be emitted by the install launcher before the compiled binary starts, it is intentionally launcher-only and not added to the compiled binary's `capacities schema` error catalogue.
@@ -82,21 +82,22 @@ Rejecting build metadata at tag validation keeps one exact version string across
 
 Add a `stage-npm` job and a three-OS `smoke-npm` matrix job (`ubuntu-24.04`, `macos-15`, `windows-2025`) to `.github/workflows/release.yml`, running on pull requests, manual dispatches, and tag pushes right after `collect`.
 - `stage-npm` downloads `release-assets`, verifies `checksums.txt`, stages all six packages under `dist/npm/`, and packs them into `dist/npm-tarballs/` with `npm pack --json`. It checks package invariants (no source leakage, exact pinned `optionalDependencies`, zero meta `dependencies`, `registry.npmjs.org` publishConfig, community non-affiliation notice, and Unix mode `0755`), runs `publint` on the staged meta package, writes `tarballs.json` with SHA-512 integrities, and uploads `npm-tarballs` as a workflow artifact.
-- `smoke-npm` downloads `npm-tarballs` on Linux, macOS, and Windows, installs the packed meta tarball and matching native platform tarball into an isolated temporary prefix with `npm install --no-audit --no-fund --ignore-scripts`, runs the installed `capacities` bin for `--version`, `version`, and `schema` (asserting exact version, exit code 0, and empty stderr without Bun on PATH or with `CAPACITIES_NO_KEYCHAIN=1`), and verifies the launcher's unsupported-platform / missing-binary error envelope.
-- `smoke-npm` runs on Node 24 without requesting `id-token: write` or touching `registry.npmjs.org`.
+- `smoke-npm` downloads `npm-tarballs` on Linux, macOS, and Windows, installs the packed meta tarball and matching native platform tarball into an isolated temporary prefix with `npm install --offline --registry http://127.0.0.1:9/ --cache <tmp> --no-audit --no-fund --ignore-scripts --omit=optional` and `npm_config_update_notifier=false`, runs the installed `capacities` bin for `--version`, `version`, and `schema` (asserting exact version, exit code 0, and empty stderr with `CAPACITIES_NO_KEYCHAIN=1`), and verifies the launcher's missing-binary error envelope.
+- `smoke-npm` runs on Node 24 without requesting `id-token: write` or making any network requests to `registry.npmjs.org`.
 
 ### Trusted npm publishing job (`publish-npm`)
 
 Add a tag-only `publish-npm` job to `.github/workflows/release.yml`:
 - Condition: `github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')`
 - Dependencies: `needs: [validate, publish, stage-npm, smoke-npm]` (npm never publishes unless GitHub Release creation and all three OS npm smoke tests succeeded).
+- Concurrency: job-level `concurrency: { group: npm-publish, cancel-in-progress: false }` so different tag workflows never race on the same npm dist-tag.
 - Environment: `environment: npm`
 - Permissions: `contents: read` and `id-token: write` only (workflow-level `permissions: {}` stays empty).
 - Toolchain: `actions/setup-node` (pinned by full commit SHA) with Node `24` (ships npm `>= 11.5.1` required for native OIDC trusted publishing) and NO `NODE_AUTH_TOKEN` environment variable.
 - Dist-tag routing: derived once from `validate` (`prerelease == 'true'` maps to `next`, otherwise `latest`), passed explicitly via `--tag "$NPM_DIST_TAG"` on every `npm publish` call because npm 11 requires `--tag` for prerelease versions.
 - Publish order and idempotent retry: `scripts/publish-npm.ts` reads `tarballs.json`, verifies each downloaded `.tgz` SHA-512 integrity against the manifest before touching npm, and iterates the five platform packages first followed by `@devmarkpro/capacities-cli` last.
   For each package, it checks `npm view "<name>@<version>" dist.integrity --registry https://registry.npmjs.org/`.
-  If the version does not exist (`E404`), it runs `npm publish <tarball> --access public --provenance --tag <distTag> --registry https://registry.npmjs.org/`.
+  If the version does not exist (`E404`), and when publishing with `--tag latest`, it checks `dist-tags.latest` and refuses to move `latest` backward if a strictly newer stable version is already published; otherwise it runs `npm publish <tarball> --access public --provenance --tag <distTag> --registry https://registry.npmjs.org/`.
   If the version already exists and `dist.integrity` matches the staged tarball's SHA-512 integrity, it skips that package and logs the skip so a retry after partial failure completes cleanly.
   If the version already exists with a different integrity, or if the registry lookup fails for any reason other than 404, it fails immediately without overwriting or publishing later packages.
 
@@ -113,7 +114,7 @@ Add a tag-only `publish-npm` job to `.github/workflows/release.yml`:
 - First-ever prerelease publish sets `latest` on npm -> npm always maintains a `latest` dist-tag for a new package even when `--tag next` is passed; document this in `docs/releases.md` so maintainers know `latest` updates cleanly on the first stable release.
 - Large platform tarballs (~30 to 35 MB compressed each) -> Only the single matching platform tarball downloads per user install; GitHub-hosted runners have ample memory and bandwidth for sequential `npm publish`, and integrity-verified retries recover safely from transient registry errors.
 - `bun add -g` without Node.js on macOS/Linux fails at the OS shebang -> Document Node `>=18`, `bunx`, and standalone GitHub binaries in `README.md` and keep the launcher free of `postinstall` workarounds.
-- Stable backport lower than current `latest` could move `latest` backward -> Out of scope for initial pre-1.0 releases; maintainers only tag monotonically increasing versions on `main`, and a future backport policy can add explicit version comparison if needed.
+- Stable backport or delayed older tag lower than current `latest` could move `latest` backward -> Job-level `concurrency: { group: npm-publish, cancel-in-progress: false }` serializes publishes across tags, and `scripts/publish-npm.ts` checks `dist-tags.latest` via `Bun.semver.order` and refuses to move `latest` backward.
 
 ## Migration Plan
 
@@ -122,5 +123,5 @@ Add a tag-only `publish-npm` job to `.github/workflows/release.yml`:
 3. One-time maintainer bootstrap before the first automated npm tag release:
    - Publish initial bootstrap packages for all six `@devmarkpro/capacities-cli*` names from the logged-in local npm session (or first manual release) so the package pages exist on `npmjs.com`.
    - Create the `npm` GitHub Environment in `devmarkpro/capacities-cli` settings (optionally restricting deployments to `v*.*.*` tags).
-   - Configure Trusted Publishing on `npmjs.com` for all six packages pointing to owner `devmarkpro`, repo `capacities-cli`, workflow `release.yml`, and environment `npm`, then enable "Require two-factor authentication and disallow tokens".
+   - Configure Trusted Publishing on `npmjs.com` for all six packages pointing to owner `devmarkpro`, repo `capacities-cli`, workflow `release.yml`, and environment `npm`, explicitly enabling direct `npm publish` under Allowed actions, then enable "Require two-factor authentication and disallow tokens".
 4. Rollback: reverting the workflow changes stops automated npm releases without affecting already-published versions on npm or GitHub Releases. Never unpublish or overwrite released tags; ship a new patch version for fixes.

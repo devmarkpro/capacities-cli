@@ -114,11 +114,12 @@ Complete this once before relying on tag-triggered npm publication:
    - `@devmarkpro/capacities-cli-windows-x64`
    - `@devmarkpro/capacities-cli`
 2. In GitHub repository settings for `devmarkpro/capacities-cli`, create a Deployment Environment named `npm` (optionally restrict deployments to `v*.*.*` tags or require maintainer approval).
-3. On `npmjs.com`, open each of the six packages under **Settings -> Trusted Publisher**, select **GitHub Actions**, and bind:
+3. On `npmjs.com`, open each of the six packages under **Settings -> Trusted Publisher**, select **GitHub Actions**, and configure:
    - Organization or user: `devmarkpro`
    - Repository: `capacities-cli`
    - Workflow filename: `release.yml`
    - Environment name: `npm`
+   - Allowed actions: select direct **`npm publish`** (Trusted Publishers created after September 3, 2026 allow only `npm stage publish` by default, so omitting direct `npm publish` causes the workflow's `npm publish` step to fail).
 4. On each package's npm access settings, select **Require two-factor authentication and disallow tokens** so no static publish token can publish outside OIDC.
 
 Note: on npm, the very first publish of a brand-new package also points `latest` at that version even when `--tag bootstrap` or `--tag next` is passed.

@@ -21,9 +21,12 @@ export interface SmokeNpmOptions {
   readonly tag: string;
   readonly tarballDir: string;
   readonly npmCommand?: string;
+  readonly registryUrl?: string;
   readonly platform?: NodeJS.Platform;
   readonly arch?: string;
 }
+
+const UNREACHABLE_REGISTRY_URL = "http://127.0.0.1:9/";
 
 export function detectHostTarget(
   platform: NodeJS.Platform = process.platform,
@@ -53,6 +56,7 @@ export function buildIsolatedSmokeEnv(
     CAPACITIES_API_URL: "http://127.0.0.1:9",
     RELEASE_VERSION: "99.99.99",
     npm_package_version: "99.99.99",
+    npm_config_update_notifier: "false",
     CAPACITIES_CLI_VERSION: "99.99.99",
   };
   for (const key of [
@@ -158,8 +162,9 @@ export async function smokeInstallNpmTarballs(options: SmokeNpmOptions): Promise
   );
   const { version } = manifest;
   const smokeEnv = buildIsolatedSmokeEnv();
+  const registryUrl = options.registryUrl ?? UNREACHABLE_REGISTRY_URL;
 
-  // 1. Install meta + matching platform tarball with optional deps satisfied locally.
+  // 1. Install meta + matching platform tarball offline without contacting any npm registry.
   const fullDir = await mkdtemp(join(tmpdir(), "capacities-npm-smoke-"));
   const runDir = await mkdtemp(join(tmpdir(), "capacities-npm-run-"));
   const missingDir = await mkdtemp(join(tmpdir(), "capacities-npm-missing-"));
@@ -173,6 +178,9 @@ export async function smokeInstallNpmTarballs(options: SmokeNpmOptions): Promise
       buildNpmCommandArgs(
         [
           "install",
+          "--offline",
+          "--registry",
+          registryUrl,
           "--cache",
           cacheDir,
           "--no-audit",
@@ -245,6 +253,9 @@ export async function smokeInstallNpmTarballs(options: SmokeNpmOptions): Promise
       buildNpmCommandArgs(
         [
           "install",
+          "--offline",
+          "--registry",
+          registryUrl,
           "--cache",
           cacheDir,
           "--no-audit",

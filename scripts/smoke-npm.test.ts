@@ -104,7 +104,26 @@ else process.exit(2);
       const verified = await readAndVerifyTarballManifest(tarballDir, tag, hostTarget);
       expect(verified.manifest.version).toBe(version);
 
-      await smokeInstallNpmTarballs({ tag, tarballDir });
+      // Verify both local installs complete offline with zero registry requests,
+      // even when non-host optional platform packages are not present locally.
+      let registryRequests = 0;
+      const spyRegistry = Bun.serve({
+        port: 0,
+        fetch() {
+          registryRequests += 1;
+          return new Response("Not Found", { status: 404 });
+        },
+      });
+      try {
+        await smokeInstallNpmTarballs({
+          tag,
+          tarballDir,
+          registryUrl: `http://127.0.0.1:${spyRegistry.port}/`,
+        });
+      } finally {
+        spyRegistry.stop(true);
+      }
+      expect(registryRequests).toBe(0);
 
       // Tampering with a tarball fails integrity check before installation.
       await writeFile(verified.metaTarballPath, "corrupted-bytes");

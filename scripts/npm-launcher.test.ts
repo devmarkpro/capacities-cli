@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NPM_PLATFORM_PACKAGES, TARGETS } from "./release";
@@ -12,7 +12,9 @@ function hostPackageInfo(): { pkg: string; bin: string } {
   return { pkg: descriptor.name, bin: descriptor.binaryFilename };
 }
 
-async function createLauncherFixture(options: { withPlatformPackage?: boolean } = {}) {
+async function createLauncherFixture(
+  options: { withPlatformPackage?: boolean; platformVersion?: string } = {},
+) {
   const dir = await mkdtemp(join(tmpdir(), "capacities-launcher-"));
   const metaDir = join(dir, "meta");
   const binDir = join(metaDir, "bin");
@@ -29,7 +31,10 @@ async function createLauncherFixture(options: { withPlatformPackage?: boolean } 
     const { pkg, bin } = hostPackageInfo();
     const pkgDir = join(metaDir, "node_modules", ...pkg.split("/"));
     await mkdir(join(pkgDir, "bin"), { recursive: true });
-    await writeFile(join(pkgDir, "package.json"), JSON.stringify({ name: pkg, version: "0.1.0" }));
+    await writeFile(
+      join(pkgDir, "package.json"),
+      JSON.stringify({ name: pkg, version: options.platformVersion ?? "0.1.0" }),
+    );
     platformBinPath = join(pkgDir, "bin", bin);
   }
   return { dir, metaDir, launcherPath, platformBinPath };
@@ -57,7 +62,6 @@ describe("npm CJS launcher", () => {
     try {
       if (!fixture.platformBinPath) throw new Error("Missing platformBinPath");
       if (process.platform === "win32") {
-        // Compile a tiny standalone executable on Windows or run via node wrapper script
         const script = `process.stdout.write(JSON.stringify({ argv: process.argv.slice(2) }) + "\\n"); process.stderr.write("warn\\n"); process.exit(3);`;
         const helper = join(fixture.dir, "helper.ts");
         await writeFile(helper, script);
@@ -86,6 +90,70 @@ describe("npm CJS launcher", () => {
       await rm(fixture.dir, { recursive: true, force: true });
     }
   }, 60_000);
+
+  test("forwards SIGTERM to the native child process instead of leaving an orphan", async () => {
+    if (process.platform === "win32") return;
+
+    const fixture = await createLauncherFixture({ withPlatformPackage: true });
+    try {
+      if (!fixture.platformBinPath) throw new Error("Missing platformBinPath");
+      const signalFile = join(fixture.dir, "child-signal.txt");
+      const readyFile = join(fixture.dir, "child-ready.txt");
+      await writeFile(
+        fixture.platformBinPath,
+        `#!/usr/bin/env node
+const fs = require("node:fs");
+process.on("SIGTERM", () => {
+  fs.writeFileSync(${JSON.stringify(signalFile)}, "SIGTERM");
+  process.exit(0);
+});
+fs.writeFileSync(${JSON.stringify(readyFile)}, String(process.pid));
+setTimeout(() => process.exit(1), 15000);
+`,
+      );
+      await chmod(fixture.platformBinPath, 0o755);
+
+      const proc = Bun.spawn(["node", fixture.launcherPath], {
+        cwd: fixture.dir,
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+
+      const deadline = Date.now() + 5_000;
+      while (Date.now() < deadline) {
+        if (await Bun.file(readyFile).exists()) break;
+        await Bun.sleep(25);
+      }
+      expect(await Bun.file(readyFile).exists()).toBe(true);
+
+      proc.kill("SIGTERM");
+      const code = await proc.exited;
+      expect(code).toBe(0);
+      expect(await readFile(signalFile, "utf8")).toBe("SIGTERM");
+    } finally {
+      await rm(fixture.dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  test("rejects mismatched platform package version instead of executing another version", async () => {
+    const fixture = await createLauncherFixture({
+      withPlatformPackage: true,
+      platformVersion: "0.0.9",
+    });
+    try {
+      const res = await runNode([fixture.launcherPath, "--version"], fixture.dir);
+      expect(res.exitCode).toBe(1);
+      expect(res.stdout).toBe("");
+      const parsed = JSON.parse(res.stderr.trim());
+      expect(parsed.error.code).toBe("unsupported_platform");
+      expect(parsed.error.details.errorCode).toBe("VERSION_MISMATCH");
+      expect(parsed.error.details.expectedVersion).toBe("0.1.0");
+      expect(parsed.error.details.resolvedVersion).toBe("0.0.9");
+    } finally {
+      await rm(fixture.dir, { recursive: true, force: true });
+    }
+  });
 
   test("emits structured JSON error on stderr with empty stdout when optional package is missing", async () => {
     const fixture = await createLauncherFixture({ withPlatformPackage: false });
@@ -167,43 +235,58 @@ describe("npm CJS launcher", () => {
     }
   });
 
-  test("handles unsupported platforms and termination signals via exported runLauncher", async () => {
+  test("handles unsupported platforms, termination signals, and EACCES via exported runLauncher", async () => {
     const fixture = await createLauncherFixture({ withPlatformPackage: false });
     try {
       const script = `
+        const { EventEmitter } = require("node:events");
         const { PLATFORMS, runLauncher } = require(${JSON.stringify(fixture.launcherPath)});
-        const chunks = [];
-        const stderr = { write: (s) => chunks.push(s) };
-        const code1 = runLauncher({ platform: "win32", arch: "arm64", args: ["--json"], stderr });
-        const err1 = JSON.parse(chunks.join(""));
+        (async () => {
+          const chunks = [];
+          const stderr = { write: (s) => chunks.push(s) };
+          const code1 = await runLauncher({ platform: "win32", arch: "arm64", args: ["--json"], stderr });
+          const err1 = JSON.parse(chunks.join(""));
 
-        let killedWith = null;
-        const code2 = runLauncher({
-          platform: "linux",
-          arch: "x64",
-          args: [],
-          stderr: { write: () => {} },
-          resolvePackage: () => "/tmp/fake/package.json",
-          spawn: () => ({ status: null, signal: "SIGTERM", error: undefined }),
-          killSelf: (sig) => { killedWith = sig; },
-        });
+          let killedWith = null;
+          const code2 = await runLauncher({
+            platform: "linux",
+            arch: "x64",
+            args: [],
+            stderr: { write: () => {} },
+            expectedVersion: "0.1.0",
+            resolvePackage: () => "/tmp/fake/package.json",
+            readPackageJson: () => ({ version: "0.1.0" }),
+            spawn: () => {
+              const child = new EventEmitter();
+              child.kill = () => {};
+              setImmediate(() => child.emit("exit", null, "SIGTERM"));
+              return child;
+            },
+            killSelf: (sig) => { killedWith = sig; },
+          });
 
-        const eaccesChunks = [];
-        const code3 = runLauncher({
-          platform: "linux",
-          arch: "x64",
-          args: ["--version"],
-          stderr: { write: (s) => eaccesChunks.push(s) },
-          resolvePackage: () => "/tmp/fake/package.json",
-          spawn: () => ({
-            status: null,
-            signal: null,
-            error: Object.assign(new Error("permission denied"), { code: "EACCES" }),
-          }),
-        });
-        const err3 = JSON.parse(eaccesChunks.join(""));
+          const eaccesChunks = [];
+          const code3 = await runLauncher({
+            platform: "linux",
+            arch: "x64",
+            args: ["--version"],
+            stderr: { write: (s) => eaccesChunks.push(s) },
+            expectedVersion: "0.1.0",
+            resolvePackage: () => "/tmp/fake/package.json",
+            readPackageJson: () => ({ version: "0.1.0" }),
+            spawn: () => {
+              const child = new EventEmitter();
+              child.kill = () => {};
+              setImmediate(() =>
+                child.emit("error", Object.assign(new Error("permission denied"), { code: "EACCES" })),
+              );
+              return child;
+            },
+          });
+          const err3 = JSON.parse(eaccesChunks.join(""));
 
-        process.stdout.write(JSON.stringify({ platforms: PLATFORMS, code1, err1, code2, killedWith, code3, err3 }));
+          process.stdout.write(JSON.stringify({ platforms: PLATFORMS, code1, err1, code2, killedWith, code3, err3 }));
+        })();
       `;
       const res = await runNode(["-e", script], fixture.dir);
       expect(res.exitCode).toBe(0);

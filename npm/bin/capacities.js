@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
+const { readFileSync } = require("node:fs");
 const { constants: osConstants } = require("node:os");
 const { dirname, join } = require("node:path");
 
@@ -71,14 +72,30 @@ function writeLauncherError(stderr, args, message, hint, details) {
   stderr.write(`${JSON.stringify(payload)}\n`);
 }
 
-function runLauncher(options) {
+function readPackageJsonFile(filePath) {
+  return JSON.parse(readFileSync(filePath, "utf8"));
+}
+
+function readMetaVersion() {
+  try {
+    const pkg = readPackageJsonFile(join(__dirname, "..", "package.json"));
+    return typeof pkg.version === "string" ? pkg.version : null;
+  } catch {
+    return null;
+  }
+}
+
+async function runLauncher(options) {
   const opts = options || {};
   const platform = opts.platform ?? process.platform;
   const arch = opts.arch ?? process.arch;
   const args = opts.args ?? process.argv.slice(2);
   const stderr = opts.stderr ?? process.stderr;
   const resolvePackage = opts.resolvePackage ?? ((specifier) => require.resolve(specifier));
-  const spawn = opts.spawn ?? spawnSync;
+  const readPackageJson = opts.readPackageJson ?? readPackageJsonFile;
+  const expectedVersion =
+    opts.expectedVersion !== undefined ? opts.expectedVersion : readMetaVersion();
+  const spawnChild = opts.spawn ?? spawn;
   const killSelf = opts.killSelf ?? ((signal) => process.kill(process.pid, signal));
   const platformKey = `${platform}:${arch}`;
   const entry = Object.hasOwn(PLATFORMS, platformKey) ? PLATFORMS[platformKey] : undefined;
@@ -123,55 +140,115 @@ function runLauncher(options) {
     return 1;
   }
 
+  if (expectedVersion !== null) {
+    let resolvedVersion = null;
+    try {
+      const resolvedPkg = readPackageJson(packageJsonPath);
+      resolvedVersion = typeof resolvedPkg.version === "string" ? resolvedPkg.version : null;
+    } catch {
+      resolvedVersion = null;
+    }
+    if (resolvedVersion !== expectedVersion) {
+      writeLauncherError(
+        stderr,
+        args,
+        `Platform binary package ${entry.pkg} version mismatch (expected ${expectedVersion}, found ${resolvedVersion ?? "unknown"}).`,
+        `Reinstall @devmarkpro/capacities-cli@${expectedVersion} with optional dependencies enabled, or download a binary from ${RELEASES_URL}`,
+        {
+          platform,
+          arch,
+          packageName: entry.pkg,
+          expectedVersion,
+          resolvedVersion,
+          errorCode: "VERSION_MISMATCH",
+          releasesUrl: RELEASES_URL,
+        },
+      );
+      return 1;
+    }
+  }
+
   const binPath = join(dirname(packageJsonPath), "bin", entry.bin);
-  const ignoreSigint = () => {};
-  process.on("SIGINT", ignoreSigint);
-  let result;
-  try {
-    result = spawn(binPath, args, {
+  return new Promise((resolveExit) => {
+    let settled = false;
+    const child = spawnChild(binPath, args, {
       stdio: "inherit",
       windowsHide: true,
     });
-  } finally {
-    process.off("SIGINT", ignoreSigint);
-  }
 
-  if (result.error) {
-    const errorCode =
-      result.error && typeof result.error === "object" && "code" in result.error
-        ? String(result.error.code)
-        : "SPAWN_FAILED";
-    const linuxLibcNote =
-      platform === "linux" && errorCode === "ENOENT"
-        ? " Linux binaries require glibc (Alpine/musl is not supported)."
-        : "";
-    writeLauncherError(
-      stderr,
-      args,
-      `Failed to execute capacities binary for ${platform}/${arch} (${errorCode}).${linuxLibcNote}`,
-      `Reinstall @devmarkpro/capacities-cli or build from source via ${RELEASES_URL}`,
-      {
-        platform,
-        arch,
-        packageName: entry.pkg,
-        errorCode,
-        releasesUrl: RELEASES_URL,
-      },
-    );
-    return 1;
-  }
+    const ignoreSigint = () => {};
+    const forwardSigterm = () => {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // Child already exited.
+      }
+    };
+    const forwardSighup = () => {
+      try {
+        child.kill("SIGHUP");
+      } catch {
+        // Child already exited.
+      }
+    };
 
-  if (result.signal) {
-    killSelf(result.signal);
-    const signalNumber = osConstants.signals[result.signal];
-    return typeof signalNumber === "number" ? 128 + signalNumber : 1;
-  }
+    const cleanup = () => {
+      process.off("SIGINT", ignoreSigint);
+      process.off("SIGTERM", forwardSigterm);
+      process.off("SIGHUP", forwardSighup);
+    };
 
-  return typeof result.status === "number" ? result.status : 1;
+    const finish = (code) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolveExit(code);
+    };
+
+    process.on("SIGINT", ignoreSigint);
+    process.on("SIGTERM", forwardSigterm);
+    process.on("SIGHUP", forwardSighup);
+
+    child.once("error", (error) => {
+      const errorCode =
+        error && typeof error === "object" && "code" in error ? String(error.code) : "SPAWN_FAILED";
+      const linuxLibcNote =
+        platform === "linux" && errorCode === "ENOENT"
+          ? " Linux binaries require glibc (Alpine/musl is not supported)."
+          : "";
+      writeLauncherError(
+        stderr,
+        args,
+        `Failed to execute capacities binary for ${platform}/${arch} (${errorCode}).${linuxLibcNote}`,
+        `Reinstall @devmarkpro/capacities-cli or build from source via ${RELEASES_URL}`,
+        {
+          platform,
+          arch,
+          packageName: entry.pkg,
+          errorCode,
+          releasesUrl: RELEASES_URL,
+        },
+      );
+      finish(1);
+    });
+
+    child.once("exit", (code, signal) => {
+      if (signal) {
+        cleanup();
+        killSelf(signal);
+        const signalNumber = osConstants.signals[signal];
+        finish(typeof signalNumber === "number" ? 128 + signalNumber : 1);
+        return;
+      }
+      finish(typeof code === "number" ? code : 1);
+    });
+  });
 }
 
 if (require.main === module) {
-  process.exitCode = runLauncher();
+  runLauncher().then((code) => {
+    process.exitCode = code;
+  });
 }
 
 module.exports = {

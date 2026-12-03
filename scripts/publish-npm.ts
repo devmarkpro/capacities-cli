@@ -117,6 +117,35 @@ export async function lookupPublishedIntegrity(
   );
 }
 
+export async function lookupLatestDistTag(
+  packageName: string,
+  runner: NpmCommandRunner,
+  cwd: string,
+): Promise<string | null> {
+  const result = await runner(
+    ["view", packageName, "dist-tags.latest", "--json", "--registry", NPM_REGISTRY_URL],
+    cwd,
+  );
+  if (result.exitCode === 0) {
+    const trimmed = result.stdout.trim();
+    if (trimmed.length === 0) {
+      return null;
+    }
+    const parsed = JSON.parse(trimmed) as unknown;
+    assert(
+      typeof parsed === "string" && parsed.length > 0,
+      `Unexpected dist-tags.latest value for ${packageName}: ${trimmed}`,
+    );
+    return parsed;
+  }
+  if (isNpmNotFound(result)) {
+    return null;
+  }
+  throw new Error(
+    `Failed to query dist-tags.latest for ${packageName} on ${NPM_REGISTRY_URL} (exit ${result.exitCode}): ${result.stderr || result.stdout}`,
+  );
+}
+
 export function validatePublishOrder(
   manifest: TarballManifest,
   expectedTag: string,
@@ -210,6 +239,19 @@ export async function publishNpmPackages(options: PublishNpmOptions): Promise<Pu
         action: "skipped",
       });
       continue;
+    }
+
+    if (manifest.distTag === "latest") {
+      const currentLatest = await lookupLatestDistTag(entry.name, runner, tarballDir);
+      if (
+        currentLatest !== null &&
+        !currentLatest.includes("-") &&
+        Bun.semver.order(entry.version, currentLatest) < 0
+      ) {
+        throw new Error(
+          `Refusing to move latest dist-tag backward for ${entry.name}: published latest ${currentLatest} is newer than ${entry.version}`,
+        );
+      }
     }
 
     const tarballPath = verifiedPaths.get(entry.name);

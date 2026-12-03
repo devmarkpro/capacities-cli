@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 interface Job {
   permissions: Record<string, string>;
   "timeout-minutes": number;
+  concurrency?: { group: string; "cancel-in-progress": boolean };
   environment?: string;
   needs?: string[];
   if?: string;
@@ -97,6 +98,10 @@ describe("release workflow security boundaries", () => {
 
     const publishNpm = workflow.jobs["publish-npm"];
     expect(publishNpm?.environment).toBe("npm");
+    expect(publishNpm?.concurrency).toEqual({
+      group: "npm-publish",
+      "cancel-in-progress": false,
+    });
     expect(publishNpm?.needs).toEqual(["validate", "publish", "stage-npm", "smoke-npm"]);
     expect(publishNpm?.env?.NPM_DIST_TAG).toMatch(
       /^\$\{\{\s*needs\.validate\.outputs\.npm_dist_tag\s*\}\}$/,

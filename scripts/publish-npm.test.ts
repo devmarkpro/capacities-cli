@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   createNpmRunner,
+  lookupLatestDistTag,
   lookupPublishedIntegrity,
   type NpmCommandRunner,
   publishNpmPackages,
@@ -274,10 +275,59 @@ exit 0
       });
       expect(outcomes).toHaveLength(6);
       const calls = (await readFile(logFile, "utf8")).trim().split("\n");
-      expect(calls).toHaveLength(12); // 6 view + 6 publish
-      expect(calls[11]).toContain("capacities-cli-0.4.0.tgz");
-      expect(calls[11]).toContain("--provenance");
-      expect(calls[11]).toContain("--tag latest");
+      expect(calls).toHaveLength(18); // 6 dist.integrity + 6 dist-tags.latest + 6 publish
+      expect(calls[17]).toContain("capacities-cli-0.4.0.tgz");
+      expect(calls[17]).toContain("--provenance");
+      expect(calls[17]).toContain("--tag latest");
+    } finally {
+      await rm(fixture.work, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("refuses to move latest dist-tag backward when a newer stable version is already published", async () => {
+    const fixture = await createStagedTarballs("v0.1.0");
+    try {
+      const publishCalls: string[][] = [];
+      const runner: NpmCommandRunner = async (args) => {
+        if (args[0] === "view" && args[2] === "dist.integrity") {
+          return {
+            stdout: JSON.stringify({ error: { code: "E404" } }),
+            stderr: "npm error code E404\n",
+            exitCode: 1,
+          };
+        }
+        if (args[0] === "view" && args[2] === "dist-tags.latest") {
+          return { stdout: JSON.stringify("0.2.0"), stderr: "", exitCode: 0 };
+        }
+        publishCalls.push(args);
+        return { stdout: "", stderr: "", exitCode: 0 };
+      };
+
+      await expect(
+        publishNpmPackages({
+          tag: "v0.1.0",
+          tarballDir: fixture.tarballDir,
+          runner,
+          logger: () => {},
+        }),
+      ).rejects.toThrow("Refusing to move latest dist-tag backward");
+      expect(publishCalls).toHaveLength(0);
+
+      // Empty stdout on dist-tags.latest returns null, and non-404 fails clearly.
+      expect(
+        await lookupLatestDistTag(
+          NPM_META_PACKAGE,
+          async () => ({ stdout: "", stderr: "", exitCode: 0 }),
+          ".",
+        ),
+      ).toBeNull();
+      await expect(
+        lookupLatestDistTag(
+          NPM_META_PACKAGE,
+          async () => ({ stdout: "", stderr: "E500", exitCode: 1 }),
+          ".",
+        ),
+      ).rejects.toThrow("Failed to query dist-tags.latest");
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
