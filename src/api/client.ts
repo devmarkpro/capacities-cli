@@ -219,6 +219,7 @@ export class CapacitiesHttpClient {
         method,
         headers,
         ...(fetchBody !== undefined && { body: fetchBody }),
+        ...(hasBinaryBody && { redirect: "error" }),
         signal: AbortSignal.timeout(this.config.timeoutMs),
       });
       bodyText = response.status === 204 ? "" : await response.text();

@@ -254,6 +254,20 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(abortEntry.options.map((opt: { name: string }) => opt.name)).toEqual(["data", "dryRun"]);
     expect(Object.keys(abortEntry.inputSchema.properties)).toEqual(["id"]);
     expect(Object.keys(abortEntry.outputSchema.properties)).toEqual(["changed", "id", "aborted"]);
+
+    const rootHelp = await runCliSubprocess({ argv: ["--help"] });
+    expect(rootHelp.exitCode).toBe(ExitCode.Success);
+    expect(rootHelp.stderr).toBe("");
+    const normalizedRootHelp = rootHelp.stdout.replace(/\s+/g, " ");
+    expect(normalizedRootHelp).toContain("media");
+    expect(normalizedRootHelp).not.toContain("keep the file unchanged until upload completes");
+
+    const uploadHelp = await runCliSubprocess({ argv: ["media", "upload", "--help"] });
+    expect(uploadHelp.exitCode).toBe(ExitCode.Success);
+    expect(uploadHelp.stderr).toBe("");
+    const normalizedUploadHelp = uploadHelp.stdout.replace(/\s+/g, " ");
+    expect(normalizedUploadHelp).toContain("120 requests/min");
+    expect(normalizedUploadHelp).toContain("keep the file unchanged until upload completes");
   });
 
   test("capacities schema <unknown> fails with exit code 2 and suggests closest commands", async () => {

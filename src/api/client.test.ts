@@ -389,6 +389,35 @@ describe("CapacitiesHttpClient transport", () => {
     expect(timeoutError.code).toBe("timeout");
     expect(timeoutError.exitCode).toBe(ExitCode.Network);
     expect(timeoutError.retryable).toBeTrue();
+
+    let redirectedTargetHits = 0;
+    const redirectTarget = startServer(() => {
+      redirectedTargetHits += 1;
+      return Response.json({ number: 1, size: 3 });
+    });
+    const redirectOrigin = startServer(
+      () =>
+        new Response(null, {
+          status: 307,
+          headers: { Location: `${redirectTarget.url.toString()}redirected` },
+        }),
+    );
+    const redirectClient = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 2000,
+      baseUrl: redirectOrigin.url.toString(),
+      fetch,
+    });
+    const redirectError = await captureError(() =>
+      redirectClient.request("PUT", "/object/media/upload/part", {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 1 },
+        binaryBody: new Uint8Array([1, 2, 3]),
+      }),
+    );
+    expect(redirectedTargetHits).toBe(0);
+    expect(redirectError.code).toBe("network_error");
+    expect(redirectError.exitCode).toBe(ExitCode.Network);
   });
 });
 

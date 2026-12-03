@@ -149,10 +149,10 @@ It SHALL be a `write`, idempotent command (requiring no `--yes` confirmation) ac
 - **AND** HTTP 404 maps to `not_found` (exit code 4), HTTP 401 maps to `not_authenticated` (exit code 3) without leaking the token, and HTTP 429 maps to `rate_limited` (exit code 5) without retrying
 
 ### Requirement: Media command discovery and schema manifest
-`capacities schema` and `capacities --help` SHALL include the `media` group with `media upload` (`effect: "write"`, `idempotent: false`) and `media abort` (`effect: "write"`, `idempotent: true`), including their input and output JSON Schemas, rate-limit notes (20 requests/minute for init, complete, and abort; 120 requests/minute for parts), a note that callers must keep `<file>` unchanged until upload completes (same-size in-place edits are not detected), and runnable examples.
+`capacities schema` and root `capacities --help` SHALL list the `media` group, while `capacities schema media <subcommand>` and `capacities media <subcommand> --help` SHALL expose `media upload` (`effect: "write"`, `idempotent: false`) and `media abort` (`effect: "write"`, `idempotent: true`) with their input/output JSON Schemas, rate-limit notes (20/min init/complete/abort; 120/min parts), file-immutability note (`<file>` unchanged until upload completes), and runnable examples.
 
-#### Scenario: Schema manifest exposes media commands accurately
-- **WHEN** `capacities schema`, `capacities schema media upload`, and `capacities schema media abort` run offline with no token
-- **THEN** `capacities schema` lists the `media` group and sorted commands `media abort` and `media upload`
-- **AND** `media upload` reports `effect: "write"`, `idempotent: false`, and input/output JSON Schemas
-- **AND** `media abort` reports `effect: "write"`, `idempotent: true`, and input/output JSON Schemas
+#### Scenario: Schema manifest and help expose media commands accurately
+- **WHEN** `capacities --help`, `capacities media upload --help`, `capacities schema`, `capacities schema media upload`, and `capacities schema media abort` run offline with no token
+- **THEN** root `capacities --help` lists the `media` group summary without duplicating per-command caveats
+- **AND** `capacities media upload --help` and `capacities schema media upload` include the rate-limit notes and file-immutability note
+- **AND** `capacities schema` lists the `media` group and sorted commands `media abort` (`effect: "write"`, `idempotent: true`) and `media upload` (`effect: "write"`, `idempotent: false`) with input/output JSON Schemas

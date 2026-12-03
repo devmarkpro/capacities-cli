@@ -491,6 +491,16 @@ async function uploadPartsAndComplete(options: {
       });
     }
 
+    const completeLookupStep =
+      currentPartNumber === null
+        ? [
+            {
+              command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
+              description: "Check whether the media object was already created.",
+            },
+          ]
+        : [];
+
     if (isResume) {
       const freshUploadArgv = filePath.startsWith("-")
         ? ["media", "upload", "--", filePath]
@@ -510,6 +520,7 @@ async function uploadPartsAndComplete(options: {
           ]
         : [
             ...(cliError.nextSteps ?? []),
+            ...completeLookupStep,
             {
               command: abortCommand,
               description: "Abort the pending media upload session if you do not plan to resume.",
@@ -532,15 +543,15 @@ async function uploadPartsAndComplete(options: {
     }
 
     const aborted = await attemptCleanupAbort(client, uploadId, context);
-    const nextSteps = aborted
-      ? cliError.nextSteps
+    const manualAbortStep = aborted
+      ? []
       : [
-          ...(cliError.nextSteps ?? []),
           {
             command: abortCommand,
             description: "Manually abort the orphaned media upload session.",
           },
         ];
+    const nextSteps = [...(cliError.nextSteps ?? []), ...completeLookupStep, ...manualAbortStep];
 
     throw new CliError(cliError.code, cliError.message, {
       ...(cliError.hint !== undefined && { hint: cliError.hint }),
@@ -550,7 +561,7 @@ async function uploadPartsAndComplete(options: {
         fileSize,
         aborted,
       },
-      ...(nextSteps !== undefined && nextSteps.length > 0 && { nextSteps }),
+      ...(nextSteps.length > 0 && { nextSteps }),
       cause: cliError,
     });
   }

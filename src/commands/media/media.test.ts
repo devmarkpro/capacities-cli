@@ -430,6 +430,29 @@ describe("media commands (in-process)", () => {
     expect(await runCli(["media", "upload", filePath], warnCtx.runtime)).toBe(ExitCode.Usage);
     expect(warnCtx.stderr()).toContain("media_upload_abort_failed");
 
+    // Non-retryable failure at /complete on a fresh upload still provides object get lookup nextStep
+    const completeFailServer = startServer({
+      mediaUpload: {
+        partSize: 10,
+        failRules: [{ on: "complete", status: 400, code: "cap_invalid_input" }],
+      },
+    });
+    const completeFailCtx = createInProcessRuntime({
+      CAPACITIES_API_URL: completeFailServer.url,
+      CAPACITIES_API_TOKEN: completeFailServer.validToken,
+    });
+    expect(await runCli(["media", "upload", filePath], completeFailCtx.runtime)).toBe(
+      ExitCode.Usage,
+    );
+    const completeFailErr = JSON.parse(completeFailCtx.stderr()).error;
+    expect(completeFailErr.details.uploadId).toBe(UPLOAD_ID);
+    expect(completeFailErr.details.aborted).toBeTrue();
+    expect(
+      completeFailErr.nextSteps.some((step: { command: string }) =>
+        step.command.includes(`object get ${UPLOAD_ID}`),
+      ),
+    ).toBeTrue();
+
     // Retryable 429 on part 2, then 503 on complete (with object get nextStep), then final resume success
     const resumeServer = startServer({
       mediaUpload: {
