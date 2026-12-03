@@ -671,6 +671,108 @@ describe("execution pipeline", () => {
     expect(ttyCode).toBe(ExitCode.Success);
     expect(seenPrompts).toEqual(["Apply 2 tags? [y/N] "]);
   });
+
+  test("defaultResultMode writes text by default, honors explicit json/ndjson/--fields, and keeps stderr JSON by default", async () => {
+    const rawTextFixture = defineCommand({
+      path: ["script", "emit"],
+      summary: "Emit raw script text by default.",
+      description: "Test command defaulting stdout to text while keeping JSON errors.",
+      defaultResultMode: "text",
+      effect: "read",
+      idempotent: true,
+      arguments: [{ syntax: "<target>", name: "target", description: "Target.", required: true }],
+      examples: [{ command: "capacities script emit bash", description: "Emit script." }],
+      input: z.object({ target: z.enum(["bash", "zsh"]) }),
+      output: z.object({ target: z.enum(["bash", "zsh"]), script: z.string() }),
+      renderText: (data) => data.script,
+      run: async (input) => ({ target: input.target, script: `# ${input.target}` }),
+    });
+
+    const defaultRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "bash"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: defaultRun.runtime,
+      }),
+    ).toBe(ExitCode.Success);
+    expect(defaultRun.stdout()).toBe("# bash\n");
+    expect(defaultRun.stderr()).toBe("");
+
+    for (const flag of [["--json"], ["--output", "json"], ["--output", "ndjson"]] as const) {
+      const jsonRun = createTestRuntime();
+      expect(
+        await runCli({
+          argv: ["script", "emit", "zsh", ...flag],
+          version: "0.1.0",
+          commands: [rawTextFixture],
+          runtime: jsonRun.runtime,
+        }),
+      ).toBe(ExitCode.Success);
+      expect(jsonRun.stderr()).toBe("");
+      expect(JSON.parse(jsonRun.stdout())).toEqual({ target: "zsh", script: "# zsh" });
+    }
+
+    const projectedRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "bash", "--json", "--fields", "target"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: projectedRun.runtime,
+      }),
+    ).toBe(ExitCode.Success);
+    expect(JSON.parse(projectedRun.stdout())).toEqual({ target: "bash" });
+
+    const validFieldsRawRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "bash", "--fields", "target"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: validFieldsRawRun.runtime,
+      }),
+    ).toBe(ExitCode.Success);
+    expect(validFieldsRawRun.stdout()).toBe("# bash\n");
+    expect(JSON.parse(validFieldsRawRun.stderr()).warning.code).toBe("fields_ignored_in_text_mode");
+
+    const invalidFieldsRawRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "bash", "--fields", "nope"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: invalidFieldsRawRun.runtime,
+      }),
+    ).toBe(ExitCode.Usage);
+    expect(invalidFieldsRawRun.stdout()).toBe("");
+    expect(JSON.parse(invalidFieldsRawRun.stderr()).error.code).toBe("usage_error");
+
+    const badInputJsonErrRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "fish"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: badInputJsonErrRun.runtime,
+      }),
+    ).toBe(ExitCode.Usage);
+    expect(badInputJsonErrRun.stdout()).toBe("");
+    expect(JSON.parse(badInputJsonErrRun.stderr()).error.code).toBe("invalid_input");
+
+    const badInputPrettyErrRun = createTestRuntime();
+    expect(
+      await runCli({
+        argv: ["script", "emit", "fish", "--pretty"],
+        version: "0.1.0",
+        commands: [rawTextFixture],
+        runtime: badInputPrettyErrRun.runtime,
+      }),
+    ).toBe(ExitCode.Usage);
+    expect(badInputPrettyErrRun.stdout()).toBe("");
+    expect(badInputPrettyErrRun.stderr()).toContain("Error (invalid_input):");
+  });
 });
 
 describe("registry validation", () => {

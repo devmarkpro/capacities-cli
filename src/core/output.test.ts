@@ -15,7 +15,7 @@ function capture(isTTY = false) {
   };
 }
 
-function createOutput(mode: OutputMode, color = false) {
+function createOutput(mode: OutputMode, color = false, resultMode?: OutputMode) {
   const stdout = capture(color);
   const stderr = capture(color);
   const output = new Output(
@@ -24,6 +24,7 @@ function createOutput(mode: OutputMode, color = false) {
     stderr.stream,
     createStyle(color),
     createStyle(color),
+    resultMode,
   );
   return { output, stdout, stderr };
 }
@@ -61,6 +62,24 @@ describe("results", () => {
     output.item({ n: 2 });
 
     expect(stdout.text()).toBe('{"n":1}\n{"n":2}\n');
+  });
+
+  test("separate resultMode writes text to stdout while keeping JSON diagnostics and redaction on stderr", () => {
+    const { output, stdout, stderr } = createOutput("json", false, "text");
+    output.registerSecret("cap-api-secret123");
+
+    output.warning({ code: "w", message: "Using cap-api-secret123" });
+    output.result({ script: "echo cap-api-secret123" }, (data) => data.script);
+    output.error(new CliError("usage_error", "Bad cap-api-secret123"));
+
+    expect(stdout.text()).toBe("echo cap-api-***\n");
+    const stderrLines = stderr.text().trimEnd().split("\n");
+    expect(stderrLines).toHaveLength(2);
+    expect(JSON.parse(stderrLines[0] ?? "")).toEqual({
+      warning: { code: "w", message: "Using cap-api-***" },
+    });
+    expect(JSON.parse(stderrLines[1] ?? "").error.code).toBe("usage_error");
+    expect(stderr.text()).not.toContain("secret123");
   });
 });
 

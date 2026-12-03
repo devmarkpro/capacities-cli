@@ -35,6 +35,8 @@ describe("schema and version commands (subprocess e2e)", () => {
       "auth login",
       "auth logout",
       "auth status",
+      "completion",
+      "doctor",
       "object create",
       "object create-url",
       "object delete",
