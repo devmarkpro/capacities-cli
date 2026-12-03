@@ -3,6 +3,7 @@ import {
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
   listObjectsResponseSchema,
+  objectMarkdownResponseSchema,
   searchObjectsResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
@@ -49,6 +50,21 @@ export const API_ROUTES = {
   objectCreateUrl: {
     method: "POST",
     path: "/object/url",
+    responseSchema: getObjectResponseSchema,
+  },
+  objectMarkdownGet: {
+    method: "GET",
+    path: "/object/markdown",
+    responseSchema: objectMarkdownResponseSchema,
+  },
+  objectMarkdownCreate: {
+    method: "POST",
+    path: "/object/markdown",
+    responseSchema: getObjectResponseSchema,
+  },
+  objectMarkdownUpdate: {
+    method: "PATCH",
+    path: "/object/markdown",
     responseSchema: getObjectResponseSchema,
   },
   objectsSearch: {

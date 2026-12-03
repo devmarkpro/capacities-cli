@@ -12,6 +12,7 @@ import { VERSION_COMMANDS } from "./version";
 export const GROUP_SUMMARIES: Readonly<Record<string, GroupMetadata>> = {
   auth: { summary: "Store, inspect and remove the Capacities API token." },
   object: { summary: "Read, create, update, delete and capture Capacities objects." },
+  "object markdown": { summary: "Export, create, and update Capacities objects using Markdown." },
   objects: { summary: "Search objects and list object summaries in the active space." },
   space: { summary: "Read information about the space bound to the API token." },
 };

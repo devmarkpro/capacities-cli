@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DryRunInterrupt } from "../core/dry-run";
 import { CliError } from "../core/errors";
 import { ExitCode } from "../core/exit-codes";
+import { mergeBody, readFileOrStdin } from "../core/input";
 import { mapApiListPage, paginatedListSchema } from "../core/pagination";
 import {
   type AnyCommandDefinition,
@@ -772,6 +773,91 @@ describe("execution pipeline", () => {
     ).toBe(ExitCode.Usage);
     expect(badInputPrettyErrRun.stdout()).toBe("");
     expect(badInputPrettyErrRun.stderr()).toContain("Error (invalid_input):");
+  });
+
+  test("async normalizeInput receives runtime and dataSource and avoids double stdin reads", async () => {
+    const asyncNormalizeFixture = defineCommand({
+      path: ["note", "import"],
+      summary: "Import a note.",
+      description: "Import text from a file or stdin.",
+      effect: "write",
+      idempotent: false,
+      acceptsData: true,
+      options: [
+        {
+          flags: "--file <path>",
+          name: "file",
+          description: "Read note text from a file or '-'.",
+          type: "string",
+        },
+      ],
+      normalizeInput: async (raw) => {
+        if (
+          typeof raw.flags.file === "string" &&
+          raw.dataSource === "-" &&
+          raw.flags.file === "-"
+        ) {
+          throw new CliError("usage_error", "Cannot read both --data and --file from stdin.");
+        }
+        const base = raw.readData !== undefined ? mergeBody(await raw.readData(), {}) : {};
+        if (typeof raw.flags.file === "string") {
+          base.text = await readFileOrStdin(
+            raw.flags.file,
+            raw.runtime.stdin,
+            raw.runtime.readFile,
+            "--file",
+          );
+        }
+        return base;
+      },
+      examples: [{ command: "capacities note import --file note.md", description: "Import file." }],
+      input: z.object({ title: z.string(), text: z.string() }),
+      output: z.object({ title: z.string(), text: z.string() }),
+      renderText: (data) => `${data.title}: ${data.text}`,
+      run: async (input) => input,
+    });
+
+    const fileRun = createTestRuntime({ files: { "note.md": "Body from file" } });
+    const fileCode = await runCli({
+      argv: ["note", "import", "--data", '{"title":"Hello"}', "--file", "note.md"],
+      version: "0.1.0",
+      commands: [asyncNormalizeFixture],
+      runtime: fileRun.runtime,
+    });
+    expect(fileCode).toBe(ExitCode.Success);
+    expect(JSON.parse(fileRun.stdout())).toEqual({ title: "Hello", text: "Body from file" });
+
+    let stdinReadCount = 0;
+    const stdinRun = createTestRuntime({ stdinText: "Body from stdin" });
+    stdinRun.runtime.stdin.readAll = async () => {
+      stdinReadCount += 1;
+      return "Body from stdin";
+    };
+    const stdinCode = await runCli({
+      argv: ["note", "import", "--data", '{"title":"Piped"}', "--file", "-"],
+      version: "0.1.0",
+      commands: [asyncNormalizeFixture],
+      runtime: stdinRun.runtime,
+    });
+    expect(stdinCode).toBe(ExitCode.Success);
+    expect(stdinReadCount).toBe(1);
+    expect(JSON.parse(stdinRun.stdout())).toEqual({ title: "Piped", text: "Body from stdin" });
+
+    let doubleReadCount = 0;
+    const doubleStdinRun = createTestRuntime({ stdinText: "# Raw markdown" });
+    doubleStdinRun.runtime.stdin.readAll = async () => {
+      doubleReadCount += 1;
+      return "# Raw markdown";
+    };
+    const doubleStdinCode = await runCli({
+      argv: ["note", "import", "--data", "-", "--file", "-"],
+      version: "0.1.0",
+      commands: [asyncNormalizeFixture],
+      runtime: doubleStdinRun.runtime,
+    });
+    expect(doubleStdinCode).toBe(ExitCode.Usage);
+    expect(doubleReadCount).toBe(0);
+    expect(JSON.parse(doubleStdinRun.stderr()).error.code).toBe("usage_error");
   });
 });
 

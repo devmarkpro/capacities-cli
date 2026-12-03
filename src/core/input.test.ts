@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import { CliError } from "./errors";
-import { identifier, mergeBody, readDataOption, validateInput } from "./input";
+import { identifier, mergeBody, readDataOption, readFileOrStdin, validateInput } from "./input";
 import type { InputStream } from "./io";
 
 function stdinWith(text: string): InputStream {
@@ -67,6 +67,79 @@ describe("readDataOption", () => {
 
     expect(error.code).toBe("invalid_input");
     expect(error.message).toContain("missing.json");
+  });
+
+  function neverReadStdin() {
+    let called = false;
+    const stdin: InputStream = {
+      isTTY: false,
+      readAll: async () => {
+        called = true;
+        throw new Error("stdin must not be read");
+      },
+      readSecret: async () => {
+        throw new Error("not a terminal");
+      },
+      readLine: async () => {
+        throw new Error("not a terminal");
+      },
+    };
+    return { stdin, wasCalled: () => called };
+  }
+
+  test("reads a literal '-' file with @- without touching stdin", async () => {
+    const { stdin, wasCalled } = neverReadStdin();
+    const dashReadFile = async (path: string) => {
+      if (path === "-") return '{"title":"Dash file"}';
+      throw new Error("ENOENT: no such file");
+    };
+
+    expect(await readDataOption("@-", stdin, dashReadFile)).toEqual({
+      title: "Dash file",
+    });
+    expect(wasCalled()).toBe(false);
+  });
+
+  test("a missing '-' file with @- fails with invalid_input without touching stdin", async () => {
+    const { stdin, wasCalled } = neverReadStdin();
+    const error = await captureError(() => readDataOption("@-", stdin, readFile));
+
+    expect(wasCalled()).toBe(false);
+    expect(error.code).toBe("invalid_input");
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toContain('"-"');
+    expect(error.details).toMatchObject({ option: "--data", path: "-" });
+  });
+});
+
+describe("readFileOrStdin", () => {
+  test("reads raw text from a file path", async () => {
+    expect(
+      await readFileOrStdin(
+        "note.md",
+        stdinWith(""),
+        async (path) => (path === "note.md" ? "# Hello\n" : Promise.reject(new Error("ENOENT"))),
+        "--file",
+      ),
+    ).toBe("# Hello\n");
+  });
+
+  test("reads raw text from standard input when passed '-'", async () => {
+    expect(await readFileOrStdin("-", stdinWith("# From stdin\n"), readFile, "--file")).toBe(
+      "# From stdin\n",
+    );
+  });
+
+  test("missing file fails with invalid_input naming the option and path", async () => {
+    const error = await captureError(() =>
+      readFileOrStdin("missing.md", stdinWith(""), readFile, "--file"),
+    );
+
+    expect(error.code).toBe("invalid_input");
+    expect(error.exitCode).toBe(2);
+    expect(error.message).toContain("--file");
+    expect(error.message).toContain("missing.md");
+    expect(error.details).toMatchObject({ option: "--file", path: "missing.md" });
   });
 });
 

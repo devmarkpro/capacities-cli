@@ -249,6 +249,21 @@
       "path": "/object/url",
       "fixture": "URL_OBJECT_FIXTURE"
     },
+    "objectMarkdownGet": {
+      "method": "GET",
+      "path": "/object/markdown",
+      "fixture": "OBJECT_MARKDOWN_FIXTURE"
+    },
+    "objectMarkdownCreate": {
+      "method": "POST",
+      "path": "/object/markdown",
+      "fixture": "CREATED_OBJECT_MARKDOWN_FIXTURE"
+    },
+    "objectMarkdownUpdate": {
+      "method": "PATCH",
+      "path": "/object/markdown",
+      "fixture": "UPDATED_OBJECT_MARKDOWN_FIXTURE"
+    },
     "objectsSearch": {
       "method": "POST",
       "path": "/objects/search",

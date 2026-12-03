@@ -3,6 +3,7 @@ import {
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
   listObjectsResponseSchema,
+  objectMarkdownResponseSchema,
   searchObjectsResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
@@ -154,6 +155,35 @@ export const URL_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
   },
 };
 
+/** Documented example fixture for GET /object/markdown. */
+export const OBJECT_MARKDOWN_FIXTURE: z.output<typeof objectMarkdownResponseSchema> = {
+  id: OBJECT_FIXTURE.id,
+  structureId: OBJECT_FIXTURE.structureId,
+  markdown:
+    "---\ntitle: Designing Data-Intensive Applications\n---\n\n# Designing Data-Intensive Applications\n\nChapter 1 summary\n",
+};
+
+/** Documented example fixture for POST /object/markdown. */
+export const CREATED_OBJECT_MARKDOWN_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: "6d7f4b21-1f8e-4c42-9c31-92a14f6c8021",
+  structureId: "RootPage",
+  collections: [],
+  properties: {
+    title: { type: "title", title: { value: "Markdown Note" } },
+  },
+};
+
+/** Documented example fixture for PATCH /object/markdown. */
+export const UPDATED_OBJECT_MARKDOWN_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: OBJECT_FIXTURE.id,
+  structureId: OBJECT_FIXTURE.structureId,
+  collections: OBJECT_FIXTURE.collections,
+  properties: {
+    title: { type: "title", title: { value: "Designing Data-Intensive Applications" } },
+    description: { type: "text", text: { value: "Updated from frontmatter" } },
+  },
+};
+
 // Sanity check at module load time so fixtures never drift from the SDK schemas.
 getSpaceResponseSchema.parse(SPACE_FIXTURE);
 getSpaceStructuresResponseSchema.parse(SPACE_STRUCTURES_FIXTURE);
@@ -161,5 +191,8 @@ getObjectResponseSchema.parse(OBJECT_FIXTURE);
 getObjectResponseSchema.parse(CREATED_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(UPDATED_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(URL_OBJECT_FIXTURE);
+objectMarkdownResponseSchema.parse(OBJECT_MARKDOWN_FIXTURE);
+getObjectResponseSchema.parse(CREATED_OBJECT_MARKDOWN_FIXTURE);
+getObjectResponseSchema.parse(UPDATED_OBJECT_MARKDOWN_FIXTURE);
 searchObjectsResponseSchema.parse(OBJECT_SEARCH_FIXTURE);
 listObjectsResponseSchema.parse(OBJECT_LIST_FIXTURE);

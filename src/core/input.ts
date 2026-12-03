@@ -25,20 +25,50 @@ export async function readDataOption(
   }
 }
 
+/**
+ * Reads UTF-8 text from a file path or standard input when `pathOrDash` is `"-"`.
+ * Throws `invalid_input` (exit code 2) if the file cannot be read.
+ */
+export function readFileOrStdin(
+  pathOrDash: string,
+  stdin: InputStream,
+  readFile: ReadFile,
+  optionName: string,
+): Promise<string> {
+  if (pathOrDash === "-") {
+    return stdin.readAll();
+  }
+  return readTextFile(pathOrDash, readFile, optionName);
+}
+
+async function readTextFile(path: string, readFile: ReadFile, optionName: string): Promise<string> {
+  try {
+    return await readFile(path);
+  } catch (error) {
+    throw new CliError("invalid_input", `Cannot read ${optionName} file "${path}".`, {
+      hint: "Check that the file exists and is readable.",
+      details: {
+        option: optionName,
+        path,
+        reason: error instanceof Error ? error.message : String(error),
+      },
+    });
+  }
+}
+
 async function readDataText(value: string, stdin: InputStream, readFile: ReadFile) {
   if (value === "-") {
-    return { source: "standard input", text: await stdin.readAll() };
+    return {
+      source: "standard input",
+      text: await stdin.readAll(),
+    };
   }
   if (value.startsWith("@")) {
     const path = value.slice(1);
-    try {
-      return { source: `file ${path}`, text: await readFile(path) };
-    } catch (error) {
-      throw new CliError("invalid_input", `Cannot read --data file "${path}".`, {
-        hint: "Check that the file exists and is readable.",
-        details: { option: "--data", path, reason: (error as Error).message },
-      });
-    }
+    return {
+      source: `file ${path}`,
+      text: await readTextFile(path, readFile, "--data"),
+    };
   }
   return { source: "the command line", text: value };
 }
