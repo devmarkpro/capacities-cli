@@ -363,19 +363,27 @@ describe("CapacitiesHttpClient transport", () => {
     expect(rateError.retryable).toBeTrue();
     expect(rateError.details?.retryAfterSeconds).toBe(19);
 
-    let timeoutRequests = 0;
-    const slowServer = startServer(async () => {
-      timeoutRequests += 1;
-      await Bun.sleep(400);
-      return Response.json({ number: 1, size: 3 });
-    });
+    let timeoutFetchAttempts = 0;
+    const timeoutFetch: NonNullable<
+      ConstructorParameters<typeof CapacitiesHttpClient>[0]["fetch"]
+    > = (_input, init) => {
+      timeoutFetchAttempts += 1;
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
 
     const timeoutClient = new CapacitiesHttpClient({
       token: "cap-api-test",
       version: "0.1.0",
       timeoutMs: 50,
-      baseUrl: slowServer.url.toString(),
-      fetch,
+      baseUrl: "https://api.capacities.io",
+      fetch: timeoutFetch,
     });
 
     const timeoutError = await captureError(() =>
@@ -385,7 +393,7 @@ describe("CapacitiesHttpClient transport", () => {
       }),
     );
 
-    expect(timeoutRequests).toBe(1);
+    expect(timeoutFetchAttempts).toBe(1);
     expect(timeoutError.code).toBe("timeout");
     expect(timeoutError.exitCode).toBe(ExitCode.Network);
     expect(timeoutError.retryable).toBeTrue();

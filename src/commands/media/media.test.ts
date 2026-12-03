@@ -79,6 +79,7 @@ describe("inferMimeType", () => {
     expect(inferMimeType("photo.jpeg")).toBe("image/jpeg");
     expect(inferMimeType("report.PDF")).toBe("application/pdf");
     expect(inferMimeType("track.mp3")).toBe("audio/mpeg");
+    expect(inferMimeType("voice.opus")).toBe("audio/ogg");
     expect(inferMimeType("clip.mp4")).toBe("video/mp4");
     expect(inferMimeType("notes.md")).toBe("text/markdown");
     expect(inferMimeType("archive.zip")).toBe("application/zip");
@@ -493,6 +494,51 @@ describe("media commands (in-process)", () => {
       ExitCode.Success,
     );
     expect(JSON.parse(run3.stdout()).changed).toBeTrue();
+
+    // 429 whose wait outlasts the upload session expiry advises starting a fresh upload (and object get on /complete)
+    const shortExpiresAt = new Date(Date.now() + 5_000).toISOString();
+    const expiredWaitPartServer = startServer({
+      mediaUpload: {
+        partSize: 10,
+        expiresAt: shortExpiresAt,
+        failRules: [{ on: 2, status: 429, code: "cap_rate_limit_exceeded", resetSeconds: 60 }],
+      },
+    });
+    const expiredWaitPartCtx = createInProcessRuntime({
+      CAPACITIES_API_URL: expiredWaitPartServer.url,
+      CAPACITIES_API_TOKEN: expiredWaitPartServer.validToken,
+    });
+    expect(await runCli(["media", "upload", filePath], expiredWaitPartCtx.runtime)).toBe(
+      ExitCode.RateLimited,
+    );
+    const expiredWaitPartErr = JSON.parse(expiredWaitPartCtx.stderr()).error;
+    expect(expiredWaitPartErr.details.retryAfterSeconds).toBe(60);
+    expect(expiredWaitPartErr.details.expiresAt).toBe(shortExpiresAt);
+    expect(expiredWaitPartErr.hint).toContain("Start a fresh upload instead of resuming");
+    expect(expiredWaitPartErr.nextSteps).toHaveLength(1);
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain("media upload");
+    expect(expiredWaitPartErr.nextSteps[0].command).not.toContain("--resume");
+
+    const expiredWaitCompleteServer = startServer({
+      mediaUpload: {
+        partSize: 10,
+        expiresAt: shortExpiresAt,
+        failRules: [
+          { on: "complete", status: 429, code: "cap_rate_limit_exceeded", resetSeconds: 60 },
+        ],
+      },
+    });
+    const expiredWaitCompleteCtx = createInProcessRuntime({
+      CAPACITIES_API_URL: expiredWaitCompleteServer.url,
+      CAPACITIES_API_TOKEN: expiredWaitCompleteServer.validToken,
+    });
+    expect(await runCli(["media", "upload", filePath], expiredWaitCompleteCtx.runtime)).toBe(
+      ExitCode.RateLimited,
+    );
+    const expiredWaitCompleteErr = JSON.parse(expiredWaitCompleteCtx.stderr()).error;
+    expect(expiredWaitCompleteErr.hint).toContain(`capacities object get ${UPLOAD_ID}`);
+    expect(expiredWaitCompleteErr.nextSteps[0].command).toContain(`object get ${UPLOAD_ID}`);
+    expect(expiredWaitCompleteErr.nextSteps[1].command).toContain("media upload");
 
     // Mid-upload timeout on part 2 only (via injected fetch so init and part 1 cannot flake)
     const timeoutServer = startServer({ mediaUpload: { partSize: 10 } });

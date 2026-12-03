@@ -263,11 +263,21 @@ export function startFakeCapacitiesServer(
         return Response.json(urlObject);
       }
 
-      if (request.method === "POST" && url.pathname === "/object/media/upload") {
-        let parsed: Record<string, unknown>;
+      const parseJsonObject = (raw: string): Record<string, unknown> | undefined => {
         try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
+          const parsed: unknown = JSON.parse(raw);
+          if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+            return undefined;
+          }
+          return parsed as Record<string, unknown>;
         } catch {
+          return undefined;
+        }
+      };
+
+      if (request.method === "POST" && url.pathname === "/object/media/upload") {
+        const parsed = parseJsonObject(body);
+        if (parsed === undefined) {
           return Response.json(
             { code: "cap_invalid_input", message: "Invalid JSON body." },
             { status: 400 },
@@ -293,7 +303,8 @@ export function startFakeCapacitiesServer(
           typeof parsed.fileType === "string" && parsed.fileType.trim() !== ""
             ? parsed.fileType
             : "application/octet-stream";
-        const expiresAt = options.mediaUpload?.expiresAt ?? MEDIA_UPLOAD_INIT_FIXTURE.expiresAt;
+        const expiresAt =
+          options.mediaUpload?.expiresAt ?? new Date(Date.now() + 60 * 60 * 1000).toISOString();
         const override =
           options.mediaUpload !== undefined && "initResponseOverride" in options.mediaUpload
             ? options.mediaUpload.initResponseOverride
@@ -397,10 +408,8 @@ export function startFakeCapacitiesServer(
       }
 
       if (request.method === "POST" && url.pathname === "/object/media/upload/complete") {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
+        const parsed = parseJsonObject(body);
+        if (parsed === undefined) {
           return Response.json(
             { code: "cap_invalid_input", message: "Invalid JSON body." },
             { status: 400 },
@@ -469,10 +478,8 @@ export function startFakeCapacitiesServer(
       }
 
       if (request.method === "POST" && url.pathname === "/object/media/upload/abort") {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
+        const parsed = parseJsonObject(body);
+        if (parsed === undefined) {
           return Response.json(
             { code: "cap_invalid_input", message: "Invalid JSON body." },
             { status: 400 },

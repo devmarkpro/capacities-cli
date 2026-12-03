@@ -3,8 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PUBLIC_API_VERSION } from "@capacities/api";
+import { mediaUploadCommand } from "../../src/commands/media";
 import { ExitCode } from "../../src/core/exit-codes";
-import { MEDIA_UPLOAD_INIT_FIXTURE } from "../fixtures/api";
+import { MEDIA_OBJECT_FIXTURE, MEDIA_UPLOAD_INIT_FIXTURE } from "../fixtures/api";
 import { type FakeCapacitiesServer, startFakeCapacitiesServer } from "./fake-server";
 import { runCliSubprocess } from "./runner";
 
@@ -55,10 +56,20 @@ describe("media upload (subprocess e2e)", () => {
     expect(result.stderr).toBe("");
 
     const output = JSON.parse(result.stdout);
-    expect(output.changed).toBeTrue();
-    expect(output.id).toBe(UPLOAD_ID);
-    expect(output.structureId).toBe("MediaImage");
-    expect(output.properties.title.title.value).toBe("Architecture diagram");
+    const expectedOutput = {
+      ...MEDIA_OBJECT_FIXTURE,
+      id: UPLOAD_ID,
+      collections: [],
+      properties: {
+        ...MEDIA_OBJECT_FIXTURE.properties,
+        title: { type: "title" as const, title: { value: "Architecture diagram" } },
+        media_MIMEType: { type: "text" as const, text: { value: "image/png" } },
+        media_fileSize: { type: "number" as const, number: { value: fileBytes.byteLength } },
+      },
+      changed: true,
+    };
+    expect(mediaUploadCommand.output.parse(output)).toEqual(expectedOutput);
+    expect(output).toEqual(expectedOutput);
 
     expect(server.requests.map((r) => `${r.method} ${r.pathname}`)).toEqual([
       "POST /object/media/upload",
@@ -444,7 +455,7 @@ describe("media upload (subprocess e2e)", () => {
     expect(err.details.nextPartNumber).toBe(2);
     expect(err.details.partSize).toBe(10);
     expect(err.details.partCount).toBe(3);
-    expect(err.details.expiresAt).toBe(MEDIA_UPLOAD_INIT_FIXTURE.expiresAt);
+    expect(err.details.expiresAt).toBe(server.mediaUploads.get(UPLOAD_ID)?.expiresAt);
     expect(err.details.retryAfterSeconds).toBe(37);
     expect(Array.isArray(err.details.argv)).toBeTrue();
     expect(err.nextSteps).toHaveLength(2);
@@ -511,7 +522,7 @@ describe("media upload (subprocess e2e)", () => {
     expect(firstErr.code).toBe("server_error");
     expect(firstErr.retryable).toBeTrue();
     expect(firstErr.details.nextPartNumber).toBe(2);
-    expect(firstErr.details.expiresAt).toBe(MEDIA_UPLOAD_INIT_FIXTURE.expiresAt);
+    expect(firstErr.details.expiresAt).toBe(server.mediaUploads.get(UPLOAD_ID)?.expiresAt);
     expect(server.mediaUploads.get(UPLOAD_ID)?.status).toBe("pending");
 
     // Resume from part 2 -> uploads part 2, then hits 429 on /complete (omits expiresAt on resumed re-failure).
@@ -585,12 +596,12 @@ describe("media upload (subprocess e2e)", () => {
       mediaUpload: {
         partSize: 10,
         failRules: [
-          { on: 2, status: 503, code: "cap_service_unavailable", delayMs: 300, times: 1 },
+          { on: 2, status: 503, code: "cap_service_unavailable", delayMs: 1200, times: 1 },
         ],
       },
     });
     const timeoutResult = await runCliSubprocess({
-      argv: ["media", "upload", filePath, "--timeout", "0.1"],
+      argv: ["media", "upload", filePath, "--timeout", "0.5"],
       env: {
         CAPACITIES_API_URL: timeoutServer.url,
         CAPACITIES_API_TOKEN: timeoutServer.validToken,
@@ -876,6 +887,16 @@ describe("media abort (subprocess e2e)", () => {
     });
     expect(fields.exitCode).toBe(ExitCode.Success);
     expect(JSON.parse(fields.stdout)).toEqual({ id: UPLOAD_ID, aborted: true });
+
+    const requestCountBeforeBadField = server.requests.length;
+    const badField = await runCliSubprocess({
+      argv: ["media", "abort", UPLOAD_ID, "--fields", "nope"],
+      env,
+    });
+    expect(badField.exitCode).toBe(ExitCode.Usage);
+    expect(badField.stdout).toBe("");
+    expect(JSON.parse(badField.stderr).error.code).toBe("usage_error");
+    expect(server.requests.length).toBe(requestCountBeforeBadField);
   });
 
   test("maps HTTP 404, HTTP 401 (without token leak), and HTTP 429 (without retrying)", async () => {

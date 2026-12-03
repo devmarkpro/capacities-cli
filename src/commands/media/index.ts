@@ -1,3 +1,4 @@
+import { constants as fsConstants } from "node:fs";
 import { type FileHandle, open, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import {
@@ -280,7 +281,8 @@ async function openUploadFile(
 
   let handle: FileHandle;
   try {
-    handle = await open(filePath, "r");
+    const openFlags = fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0);
+    handle = await open(filePath, openFlags);
   } catch (error) {
     throw new CliError("invalid_input", `Cannot open file "${filePath}".`, {
       hint: "Check that the file exists, is a regular file, and is readable.",
@@ -432,6 +434,10 @@ async function uploadPartsAndComplete(options: {
     }
     const cliError = toCliError(error);
     const abortCommand = formatShellCommand(CLI_NAME, ["media", "abort", uploadId]);
+    const freshUploadArgv = filePath.startsWith("-")
+      ? ["media", "upload", "--", filePath]
+      : ["media", "upload", filePath];
+    const freshUploadCommand = formatShellCommand(CLI_NAME, freshUploadArgv);
 
     if (cliError.retryable) {
       const resumeStartPart = currentPartNumber ?? partCount + 1;
@@ -441,40 +447,71 @@ async function uploadPartsAndComplete(options: {
         startPart: resumeStartPart,
       });
       const resumeCommand = formatShellCommand(CLI_NAME, resumeArgv);
-      const retryAfter =
+      const retryAfterSeconds =
         typeof cliError.details?.retryAfterSeconds === "number"
-          ? `Wait ${cliError.details.retryAfterSeconds} seconds, then resume`
+          ? cliError.details.retryAfterSeconds
+          : undefined;
+      const expiresAtMs = expiresAt !== undefined ? Date.parse(expiresAt) : Number.NaN;
+      const sessionExpiresBeforeRetry =
+        retryAfterSeconds !== undefined &&
+        Number.isFinite(expiresAtMs) &&
+        Date.now() + retryAfterSeconds * 1000 >= expiresAtMs;
+      const retryAfter =
+        retryAfterSeconds !== undefined
+          ? `Wait ${retryAfterSeconds} seconds, then resume`
           : "Resume";
       const targetLabel =
         currentPartNumber !== null
           ? `part ${currentPartNumber} of ${partCount}`
           : "upload completion";
 
-      const nextSteps = [
-        {
-          command: resumeCommand,
-          description:
-            currentPartNumber !== null
-              ? `Resume the pending upload from part ${currentPartNumber} of ${partCount}.`
-              : "Complete the pending media upload (all parts were uploaded).",
-        },
-        ...(currentPartNumber === null
-          ? [
-              {
-                command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
-                description:
-                  "Check whether the media object was already created before retrying completion.",
-              },
-            ]
-          : []),
-        {
-          command: abortCommand,
-          description: "Abort the pending media upload session instead of resuming.",
-        },
-      ];
+      const nextSteps = sessionExpiresBeforeRetry
+        ? [
+            ...(currentPartNumber === null
+              ? [
+                  {
+                    command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
+                    description:
+                      "Check whether the media object was already created before starting a new upload.",
+                  },
+                ]
+              : []),
+            {
+              command: freshUploadCommand,
+              description: `Start a fresh multipart upload after waiting ${retryAfterSeconds} seconds (session ${uploadId} expires at ${expiresAt}).`,
+            },
+          ]
+        : [
+            {
+              command: resumeCommand,
+              description:
+                currentPartNumber !== null
+                  ? `Resume the pending upload from part ${currentPartNumber} of ${partCount}.`
+                  : "Complete the pending media upload (all parts were uploaded).",
+            },
+            ...(currentPartNumber === null
+              ? [
+                  {
+                    command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
+                    description:
+                      "Check whether the media object was already created before retrying completion.",
+                  },
+                ]
+              : []),
+            {
+              command: abortCommand,
+              description: "Abort the pending media upload session instead of resuming.",
+            },
+          ];
+
+      const hint = sessionExpiresBeforeRetry
+        ? currentPartNumber === null
+          ? `Wait ${retryAfterSeconds} seconds; upload session ${uploadId} expires at ${expiresAt} before the retry window opens. Check \`capacities object get ${uploadId}\` first, or start a fresh upload.`
+          : `Wait ${retryAfterSeconds} seconds; upload session ${uploadId} expires at ${expiresAt} before the retry window opens. Start a fresh upload instead of resuming.`
+        : `${retryAfter} from ${targetLabel} with --resume ${uploadId} --part-size ${partSize} --start-part ${resumeStartPart}, or abort with \`capacities media abort ${uploadId}\`.`;
 
       throw new CliError(cliError.code, cliError.message, {
-        hint: `${retryAfter} from ${targetLabel} with --resume ${uploadId} --part-size ${partSize} --start-part ${resumeStartPart}, or abort with \`capacities media abort ${uploadId}\`.`,
+        hint,
         details: {
           ...cliError.details,
           uploadId,
@@ -502,10 +539,6 @@ async function uploadPartsAndComplete(options: {
         : [];
 
     if (isResume) {
-      const freshUploadArgv = filePath.startsWith("-")
-        ? ["media", "upload", "--", filePath]
-        : ["media", "upload", filePath];
-      const freshUploadCommand = formatShellCommand(CLI_NAME, freshUploadArgv);
       const isNotFound = cliError.code === "not_found";
       const nextSteps = isNotFound
         ? [

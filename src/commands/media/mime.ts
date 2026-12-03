@@ -27,7 +27,7 @@ const EXTENSION_MIME_TYPES: Readonly<Record<string, string>> = {
   ".mp3": "audio/mpeg",
   ".mp4": "video/mp4",
   ".ogg": "audio/ogg",
-  ".opus": "audio/opus",
+  ".opus": "audio/ogg",
   ".pdf": "application/pdf",
   ".png": "image/png",
   ".ppt": "application/vnd.ms-powerpoint",
