@@ -325,7 +325,7 @@ Help and schema descriptions SHALL note that body content after frontmatter is i
 - **AND** stdout contains `"changed": true` and the updated object fields
 
 #### Scenario: Update object frontmatter pretty output and field selection
-- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown "---\ntitle: New\n---" --pretty` runs when piped
+- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown $'---\ntitle: New\n---' --pretty` runs when piped
 - **THEN** stdout renders a readable updated-object summary without ANSI escape sequences
 - **AND** running with `--fields changed,id,properties.title` limits JSON stdout to those fields
 
@@ -340,15 +340,15 @@ Help and schema descriptions SHALL note that body content after frontmatter is i
 - **AND** the command fails with `usage_error` (exit code 2) naming the conflicting field or stdin conflict
 
 #### Scenario: Invalid object ID, missing markdown, or unreadable file rejected locally on Markdown update
-- **WHEN** `capacities object markdown update ../space --markdown "---\n---"`, `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc`, or `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --file missing.md` runs
+- **WHEN** `capacities object markdown update ../space --markdown $'---\n---'`, `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc`, or `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --file missing.md` runs
 - **THEN** no API request is sent
 - **AND** the command fails with `invalid_input` and exit code 2
 
 #### Scenario: Update object frontmatter dry run works offline without a token
-- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown "---\ndescription: Preview\n---" --dry-run` runs with no token
+- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown $'---\ndescription: Preview\n---' --dry-run` runs with no token
 - **THEN** no API request is sent
 - **AND** stdout contains `"dryRun": true` and the `PATCH /object/markdown` request preview with a redacted Authorization header
 
 #### Scenario: Update target object not found
-- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown "---\ndescription: Missing\n---"` receives HTTP 404 with `cap_not_found`
+- **WHEN** `capacities object markdown update 7d2e7f8a-4c3b-4e1d-9f0a-123456789abc --markdown $'---\ndescription: Missing\n---'` receives HTTP 404 with `cap_not_found`
 - **THEN** stdout is empty and stderr reports `not_found` with exit code 4
