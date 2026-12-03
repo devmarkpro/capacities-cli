@@ -22,9 +22,38 @@ Available commands in this release:
 - `capacities doctor [--check-api]` to inspect local CLI versions, `CAPACITIES_API_URL`, OS keychain state, active token source and optional `/space` connectivity.
 - `capacities version` and `capacities --version` to print version details.
 
+## Install with npm
+
+Install `@devmarkpro/capacities-cli` globally from the public npm registry (`https://registry.npmjs.org/`).
+You do not need Bun installed: npm downloads a matching self-contained native binary via `optionalDependencies`.
+
+```bash
+# Install the latest stable release globally
+npm install -g @devmarkpro/capacities-cli
+capacities --version
+
+# Install a prerelease from the next dist-tag
+npm install -g @devmarkpro/capacities-cli@next
+
+# Run without a global install
+npx @devmarkpro/capacities-cli --version
+bunx @devmarkpro/capacities-cli --version
+
+# Uninstall
+npm uninstall -g @devmarkpro/capacities-cli
+```
+
+Supported npm targets: macOS ARM64 and x64, Linux x64 and ARM64 (glibc only, not Alpine/musl), and Windows x64.
+Keep optional dependencies enabled (do not pass `--no-optional` or `--omit=optional`).
+Global installs via `npm`, `npx`, and `pnpm` require Node.js 18 or newer for the small launcher script, and `bunx` also works without Node.js.
+On macOS and Linux machines without Node.js on `PATH`, `bun add -g @devmarkpro/capacities-cli` is not supported because the launcher uses `#!/usr/bin/env node`. Use `bunx` or a standalone binary from GitHub Releases instead.
+
+Because `npm` and `bun` fetch tarballs directly over HTTP, they do not set browser quarantine or Mark-of-the-Web flags, so Gatekeeper and SmartScreen prompts are uncommon.
+The embedded executables are still unsigned, so corporate MDM, EDR, or Windows Defender heuristics can flag them. See [Releases](docs/releases.md) for signing details and provenance verification.
+
 ## Install a release
 
-Standalone downloads, checksum and provenance verification, and macOS/Windows signing limitations are documented in [Releases](docs/releases.md).
+Standalone downloads, checksum and provenance verification, npm trusted publishing details, and macOS/Windows signing limitations are documented in [Releases](docs/releases.md).
 
 ## Install from source
 
