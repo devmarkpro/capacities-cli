@@ -1,15 +1,29 @@
 import { describe, expect, test } from "bun:test";
-import { artifactName, parseReleaseTag, parseTarget } from "./release";
+import {
+  artifactName,
+  NPM_META_PACKAGE,
+  NPM_PLATFORM_PACKAGES,
+  NPM_REGISTRY_URL,
+  npmDistTag,
+  parseReleaseTag,
+  parseTarget,
+  TARGETS,
+} from "./release";
 
 describe("release identity", () => {
   test.each([
-    ["v0.1.0", "0.1.0", false],
-    ["v1.2.3-rc.1", "1.2.3-rc.1", true],
-    ["v1.2.3+build.7", "1.2.3+build.7", false],
-    ["v1.2.3-rc.2+build.7", "1.2.3-rc.2+build.7", true],
-  ] as const)("derives version and prerelease status from %s", (tag, version, prerelease) => {
-    expect(parseReleaseTag(tag)).toEqual({ tag, version, prerelease });
-  });
+    ["v0.1.0", "0.1.0", false, "latest"],
+    ["v1.2.3-rc.1", "1.2.3-rc.1", true, "next"],
+    ["v1.2.3-beta.0", "1.2.3-beta.0", true, "next"],
+    ["v0.0.0-rc.0", "0.0.0-rc.0", true, "next"],
+  ] as const)(
+    "derives version, prerelease status, and npm dist-tag from %s",
+    (tag, version, prerelease, expectedDistTag) => {
+      const parsed = parseReleaseTag(tag);
+      expect(parsed).toEqual({ tag, version, prerelease });
+      expect(npmDistTag(parsed.prerelease)).toBe(expectedDistTag);
+    },
+  );
 
   test.each([
     "",
@@ -21,10 +35,12 @@ describe("release identity", () => {
     "v1.2.3-rc.01",
     "v1.2.3-",
     "v1.2.3+",
+    "v1.2.3+build.7",
+    "v1.2.3-rc.2+build.7",
     "v1.2.3\n",
     "v1.2.3/../../other",
     "v0.0.0",
-  ])("rejects invalid or placeholder tag %j", (tag) => {
+  ])("rejects invalid, build-metadata, or placeholder tag %j", (tag) => {
     expect(() => parseReleaseTag(tag)).toThrow();
   });
 
@@ -37,5 +53,23 @@ describe("release identity", () => {
     );
     expect(() => parseTarget("linux-ia32")).toThrow();
     expect(() => artifactName("../bad", parseTarget("linux-x64"))).toThrow();
+  });
+
+  test("defines npm package descriptors for all five release targets under @devmarkpro", () => {
+    expect(NPM_REGISTRY_URL).toBe("https://registry.npmjs.org/");
+    expect(NPM_META_PACKAGE).toBe("@devmarkpro/capacities-cli");
+    expect(Object.keys(NPM_PLATFORM_PACKAGES).sort()).toEqual([...TARGETS].sort());
+    for (const target of TARGETS) {
+      const pkg = NPM_PLATFORM_PACKAGES[target];
+      expect(pkg.target).toBe(target);
+      expect(pkg.name).toBe(`@devmarkpro/capacities-cli-${target}`);
+      expect(pkg.name.startsWith("@capacities")).toBe(false);
+      expect(pkg.binaryFilename).toBe(target === "windows-x64" ? "capacities.exe" : "capacities");
+      if (target.startsWith("linux-")) {
+        expect(pkg.libc).toEqual(["glibc"]);
+      } else {
+        expect(pkg.libc).toBeUndefined();
+      }
+    }
   });
 });
