@@ -51,7 +51,7 @@ src/
   core/                     Agent layer: context, output, errors, exit codes, input, fields, confirm, dry-run, redaction
   api/                      Thin fetch client, route table, RateLimit parsing, API error mapping
   auth/                     Token resolution, TokenStore interface, Bun.secrets and in-memory stores
-  commands/                 Command groups: auth, space, schema, version
+  commands/                 Command groups: auth, blocks, completion, doctor, object, objects, schema, space, version (registered in index.ts)
 test/
   fixtures/                 API response fixtures validated against @capacities/api schemas
   e2e/                      Fake Capacities server and subprocess test runner
