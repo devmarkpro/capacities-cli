@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 interface Job {
   permissions: Record<string, string>;
   "timeout-minutes": number;
-  concurrency?: { group: string; "cancel-in-progress": boolean };
+  concurrency?: { group: string; "cancel-in-progress": boolean; queue?: string };
   environment?: string;
   needs?: string[];
   if?: string;
@@ -101,6 +101,7 @@ describe("release workflow security boundaries", () => {
     expect(publishNpm?.concurrency).toEqual({
       group: "npm-publish",
       "cancel-in-progress": false,
+      queue: "max",
     });
     expect(publishNpm?.needs).toEqual(["validate", "publish", "stage-npm", "smoke-npm"]);
     expect(publishNpm?.env?.NPM_DIST_TAG).toMatch(

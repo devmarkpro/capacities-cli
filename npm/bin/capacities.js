@@ -140,41 +140,85 @@ async function runLauncher(options) {
     return 1;
   }
 
-  if (expectedVersion !== null) {
-    let resolvedVersion = null;
-    try {
-      const resolvedPkg = readPackageJson(packageJsonPath);
-      resolvedVersion = typeof resolvedPkg.version === "string" ? resolvedPkg.version : null;
-    } catch {
-      resolvedVersion = null;
-    }
-    if (resolvedVersion !== expectedVersion) {
-      writeLauncherError(
-        stderr,
-        args,
-        `Platform binary package ${entry.pkg} version mismatch (expected ${expectedVersion}, found ${resolvedVersion ?? "unknown"}).`,
-        `Reinstall @devmarkpro/capacities-cli@${expectedVersion} with optional dependencies enabled, or download a binary from ${RELEASES_URL}`,
-        {
-          platform,
-          arch,
-          packageName: entry.pkg,
-          expectedVersion,
-          resolvedVersion,
-          errorCode: "VERSION_MISMATCH",
-          releasesUrl: RELEASES_URL,
-        },
-      );
-      return 1;
-    }
+  if (expectedVersion === null) {
+    writeLauncherError(
+      stderr,
+      args,
+      "Unable to verify installed @devmarkpro/capacities-cli package version.",
+      `Reinstall @devmarkpro/capacities-cli or download a standalone binary from ${RELEASES_URL}`,
+      {
+        platform,
+        arch,
+        packageName: entry.pkg,
+        errorCode: "INVALID_META_MANIFEST",
+        releasesUrl: RELEASES_URL,
+      },
+    );
+    return 1;
+  }
+
+  let resolvedVersion = null;
+  try {
+    const resolvedPkg = readPackageJson(packageJsonPath);
+    resolvedVersion = typeof resolvedPkg.version === "string" ? resolvedPkg.version : null;
+  } catch {
+    resolvedVersion = null;
+  }
+  if (resolvedVersion !== expectedVersion) {
+    writeLauncherError(
+      stderr,
+      args,
+      `Platform binary package ${entry.pkg} version mismatch (expected ${expectedVersion}, found ${resolvedVersion ?? "unknown"}).`,
+      `Reinstall @devmarkpro/capacities-cli@${expectedVersion} with optional dependencies enabled, or download a binary from ${RELEASES_URL}`,
+      {
+        platform,
+        arch,
+        packageName: entry.pkg,
+        expectedVersion,
+        resolvedVersion,
+        errorCode: "VERSION_MISMATCH",
+        releasesUrl: RELEASES_URL,
+      },
+    );
+    return 1;
   }
 
   const binPath = join(dirname(packageJsonPath), "bin", entry.bin);
+  const reportSpawnError = (error) => {
+    const errorCode =
+      error && typeof error === "object" && "code" in error ? String(error.code) : "SPAWN_FAILED";
+    const linuxLibcNote =
+      platform === "linux" && errorCode === "ENOENT"
+        ? " Linux binaries require glibc (Alpine/musl is not supported)."
+        : "";
+    writeLauncherError(
+      stderr,
+      args,
+      `Failed to execute capacities binary for ${platform}/${arch} (${errorCode}).${linuxLibcNote}`,
+      `Reinstall @devmarkpro/capacities-cli or build from source via ${RELEASES_URL}`,
+      {
+        platform,
+        arch,
+        packageName: entry.pkg,
+        errorCode,
+        releasesUrl: RELEASES_URL,
+      },
+    );
+  };
+
   return new Promise((resolveExit) => {
     let settled = false;
-    const child = spawnChild(binPath, args, {
-      stdio: "inherit",
-      windowsHide: true,
-    });
+    let child;
+    try {
+      child = spawnChild(binPath, args, {
+        stdio: "inherit",
+        windowsHide: true,
+      });
+    } catch (error) {
+      reportSpawnError(error);
+      resolveExit(1);
+      return;
+    }
 
     const ignoreSigint = () => {};
     const forwardSigterm = () => {
@@ -210,25 +254,7 @@ async function runLauncher(options) {
     process.on("SIGHUP", forwardSighup);
 
     child.once("error", (error) => {
-      const errorCode =
-        error && typeof error === "object" && "code" in error ? String(error.code) : "SPAWN_FAILED";
-      const linuxLibcNote =
-        platform === "linux" && errorCode === "ENOENT"
-          ? " Linux binaries require glibc (Alpine/musl is not supported)."
-          : "";
-      writeLauncherError(
-        stderr,
-        args,
-        `Failed to execute capacities binary for ${platform}/${arch} (${errorCode}).${linuxLibcNote}`,
-        `Reinstall @devmarkpro/capacities-cli or build from source via ${RELEASES_URL}`,
-        {
-          platform,
-          arch,
-          packageName: entry.pkg,
-          errorCode,
-          releasesUrl: RELEASES_URL,
-        },
-      );
+      reportSpawnError(error);
       finish(1);
     });
 

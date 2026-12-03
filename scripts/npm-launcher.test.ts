@@ -285,7 +285,34 @@ setTimeout(() => process.exit(1), 15000);
           });
           const err3 = JSON.parse(eaccesChunks.join(""));
 
-          process.stdout.write(JSON.stringify({ platforms: PLATFORMS, code1, err1, code2, killedWith, code3, err3 }));
+          const syncErrChunks = [];
+          const code4 = await runLauncher({
+            platform: "linux",
+            arch: "x64",
+            args: ["--version"],
+            stderr: { write: (s) => syncErrChunks.push(s) },
+            expectedVersion: "0.1.0",
+            resolvePackage: () => "/tmp/fake/package.json",
+            readPackageJson: () => ({ version: "0.1.0" }),
+            spawn: () => {
+              throw Object.assign(new Error("invalid argument"), { code: "EINVAL" });
+            },
+          });
+          const err4 = JSON.parse(syncErrChunks.join(""));
+
+          const invalidMetaChunks = [];
+          const code5 = await runLauncher({
+            platform: "linux",
+            arch: "x64",
+            args: ["--version"],
+            stderr: { write: (s) => invalidMetaChunks.push(s) },
+            expectedVersion: null,
+            resolvePackage: () => "/tmp/fake/package.json",
+            readPackageJson: () => ({ version: "0.1.0" }),
+          });
+          const err5 = JSON.parse(invalidMetaChunks.join(""));
+
+          process.stdout.write(JSON.stringify({ platforms: PLATFORMS, code1, err1, code2, killedWith, code3, err3, code4, err4, code5, err5 }));
         })();
       `;
       const res = await runNode(["-e", script], fixture.dir);
@@ -309,6 +336,12 @@ setTimeout(() => process.exit(1), 15000);
       expect(out.err3.error.code).toBe("unsupported_platform");
       expect(out.err3.error.details.errorCode).toBe("EACCES");
       expect(out.err3.error.message).not.toContain("glibc");
+      expect(out.code4).toBe(1);
+      expect(out.err4.error.code).toBe("unsupported_platform");
+      expect(out.err4.error.details.errorCode).toBe("EINVAL");
+      expect(out.code5).toBe(1);
+      expect(out.err5.error.code).toBe("unsupported_platform");
+      expect(out.err5.error.details.errorCode).toBe("INVALID_META_MANIFEST");
     } finally {
       await rm(fixture.dir, { recursive: true, force: true });
     }

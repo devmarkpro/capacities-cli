@@ -117,13 +117,15 @@ export async function lookupPublishedIntegrity(
   );
 }
 
-export async function lookupLatestDistTag(
+export async function lookupDistTagVersion(
   packageName: string,
+  distTag: NpmDistTag,
   runner: NpmCommandRunner,
   cwd: string,
 ): Promise<string | null> {
+  const field = `dist-tags.${distTag}`;
   const result = await runner(
-    ["view", packageName, "dist-tags.latest", "--json", "--registry", NPM_REGISTRY_URL],
+    ["view", packageName, field, "--json", "--registry", NPM_REGISTRY_URL],
     cwd,
   );
   if (result.exitCode === 0) {
@@ -134,7 +136,7 @@ export async function lookupLatestDistTag(
     const parsed = JSON.parse(trimmed) as unknown;
     assert(
       typeof parsed === "string" && parsed.length > 0,
-      `Unexpected dist-tags.latest value for ${packageName}: ${trimmed}`,
+      `Unexpected ${field} value for ${packageName}: ${trimmed}`,
     );
     return parsed;
   }
@@ -142,7 +144,7 @@ export async function lookupLatestDistTag(
     return null;
   }
   throw new Error(
-    `Failed to query dist-tags.latest for ${packageName} on ${NPM_REGISTRY_URL} (exit ${result.exitCode}): ${result.stderr || result.stdout}`,
+    `Failed to query ${field} for ${packageName} on ${NPM_REGISTRY_URL} (exit ${result.exitCode}): ${result.stderr || result.stdout}`,
   );
 }
 
@@ -241,17 +243,19 @@ export async function publishNpmPackages(options: PublishNpmOptions): Promise<Pu
       continue;
     }
 
-    if (manifest.distTag === "latest") {
-      const currentLatest = await lookupLatestDistTag(entry.name, runner, tarballDir);
-      if (
-        currentLatest !== null &&
-        !currentLatest.includes("-") &&
-        Bun.semver.order(entry.version, currentLatest) < 0
-      ) {
-        throw new Error(
-          `Refusing to move latest dist-tag backward for ${entry.name}: published latest ${currentLatest} is newer than ${entry.version}`,
-        );
-      }
+    const currentTagVersion = await lookupDistTagVersion(
+      entry.name,
+      manifest.distTag,
+      runner,
+      tarballDir,
+    );
+    const shouldGuardDowngrade =
+      currentTagVersion !== null &&
+      (manifest.distTag === "next" || !currentTagVersion.includes("-"));
+    if (shouldGuardDowngrade && Bun.semver.order(entry.version, currentTagVersion) < 0) {
+      throw new Error(
+        `Refusing to move ${manifest.distTag} dist-tag backward for ${entry.name}: published ${manifest.distTag} ${currentTagVersion} is newer than ${entry.version}`,
+      );
     }
 
     const tarballPath = verifiedPaths.get(entry.name);

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   createNpmRunner,
-  lookupLatestDistTag,
+  lookupDistTagVersion,
   lookupPublishedIntegrity,
   type NpmCommandRunner,
   publishNpmPackages,
@@ -313,21 +313,56 @@ exit 0
       ).rejects.toThrow("Refusing to move latest dist-tag backward");
       expect(publishCalls).toHaveLength(0);
 
-      // Empty stdout on dist-tags.latest returns null, and non-404 fails clearly.
+      // Empty stdout on dist-tags.<tag> returns null, and non-404 fails clearly.
       expect(
-        await lookupLatestDistTag(
+        await lookupDistTagVersion(
           NPM_META_PACKAGE,
+          "latest",
           async () => ({ stdout: "", stderr: "", exitCode: 0 }),
           ".",
         ),
       ).toBeNull();
       await expect(
-        lookupLatestDistTag(
+        lookupDistTagVersion(
           NPM_META_PACKAGE,
+          "latest",
           async () => ({ stdout: "", stderr: "E500", exitCode: 1 }),
           ".",
         ),
       ).rejects.toThrow("Failed to query dist-tags.latest");
+    } finally {
+      await rm(fixture.work, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  test("refuses to move next dist-tag backward when a newer prerelease is already published", async () => {
+    const fixture = await createStagedTarballs("v0.1.0-rc.1");
+    try {
+      const publishCalls: string[][] = [];
+      const runner: NpmCommandRunner = async (args) => {
+        if (args[0] === "view" && args[2] === "dist.integrity") {
+          return {
+            stdout: JSON.stringify({ error: { code: "E404" } }),
+            stderr: "npm error code E404\n",
+            exitCode: 1,
+          };
+        }
+        if (args[0] === "view" && args[2] === "dist-tags.next") {
+          return { stdout: JSON.stringify("0.1.0-rc.2"), stderr: "", exitCode: 0 };
+        }
+        publishCalls.push(args);
+        return { stdout: "", stderr: "", exitCode: 0 };
+      };
+
+      await expect(
+        publishNpmPackages({
+          tag: "v0.1.0-rc.1",
+          tarballDir: fixture.tarballDir,
+          runner,
+          logger: () => {},
+        }),
+      ).rejects.toThrow("Refusing to move next dist-tag backward");
+      expect(publishCalls).toHaveLength(0);
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
