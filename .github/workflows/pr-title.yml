@@ -1,21 +1,27 @@
 name: PR Title
 
-# SECURITY: This workflow uses `pull_request_target` with read-only PR metadata access so forks
-# can be validated. NEVER add `actions/checkout` of the PR head or execute untrusted PR code here.
+# Validate PR titles under `pull_request` with read-only PR metadata access.
+# `pull_request` works for both same-repo and fork PRs and avoids `pull_request_target`,
+# which GitHub blocks by default on public repositories.
 on:
-  pull_request_target:
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
       - reopened
 
-permissions:
-  pull-requests: read
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   pr-title:
     name: Conventional Commits
+    permissions:
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
