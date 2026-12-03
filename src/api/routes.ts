@@ -92,6 +92,26 @@ export const API_ROUTES = {
     path: "/objects/time",
     responseSchema: listObjectsResponseSchema,
   },
+  blocksAppend: {
+    method: "POST",
+    path: "/blocks/append",
+    responseSchema: getObjectResponseSchema,
+  },
+  blocksDailyNoteAppend: {
+    method: "POST",
+    path: "/blocks/daily-note/append",
+    responseSchema: undefined,
+  },
+  blocksUpdate: {
+    method: "PATCH",
+    path: "/blocks/block",
+    responseSchema: getObjectResponseSchema,
+  },
+  blocksDelete: {
+    method: "DELETE",
+    path: "/block",
+    responseSchema: getObjectResponseSchema,
+  },
 } as const satisfies Record<string, ApiRoute>;
 
 export type ApiRouteName = keyof typeof API_ROUTES;

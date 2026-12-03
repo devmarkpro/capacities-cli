@@ -1,13 +1,16 @@
 import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@capacities/api";
 import type { z } from "zod";
 import {
+  APPENDED_BLOCKS_OBJECT_FIXTURE,
   CREATED_OBJECT_FIXTURE,
   CREATED_OBJECT_MARKDOWN_FIXTURE,
+  DELETED_BLOCK_OBJECT_FIXTURE,
   OBJECT_FIXTURE,
   OBJECT_MARKDOWN_FIXTURE,
   OBJECT_SEARCH_FIXTURE,
   SPACE_FIXTURE,
   SPACE_STRUCTURES_FIXTURE,
+  UPDATED_BLOCK_OBJECT_FIXTURE,
   UPDATED_OBJECT_FIXTURE,
   UPDATED_OBJECT_MARKDOWN_FIXTURE,
   URL_OBJECT_FIXTURE,
@@ -47,6 +50,9 @@ export interface FakeCapacitiesServerOptions {
   readonly objectMarkdown?: unknown;
   readonly createdObjectMarkdown?: unknown;
   readonly updatedObjectMarkdown?: unknown;
+  readonly appendedBlocksObject?: unknown;
+  readonly updatedBlockObject?: unknown;
+  readonly deletedBlockObject?: unknown;
   readonly searchResults?: z.output<typeof searchObjectsResponseSchema>;
   readonly objectListPages?: readonly z.output<typeof listObjectsResponseSchema>[];
   readonly rateLimitOn?: FakeRateLimitRule;
@@ -80,6 +86,14 @@ export function startFakeCapacitiesServer(
     "updatedObjectMarkdown" in options
       ? options.updatedObjectMarkdown
       : UPDATED_OBJECT_MARKDOWN_FIXTURE;
+  const appendedBlocksObject =
+    "appendedBlocksObject" in options
+      ? options.appendedBlocksObject
+      : APPENDED_BLOCKS_OBJECT_FIXTURE;
+  const updatedBlockObject =
+    "updatedBlockObject" in options ? options.updatedBlockObject : UPDATED_BLOCK_OBJECT_FIXTURE;
+  const deletedBlockObject =
+    "deletedBlockObject" in options ? options.deletedBlockObject : DELETED_BLOCK_OBJECT_FIXTURE;
   const searchResults =
     "searchResults" in options && options.searchResults !== undefined
       ? options.searchResults
@@ -178,6 +192,33 @@ export function startFakeCapacitiesServer(
 
       if (request.method === "PATCH" && url.pathname === "/object/markdown") {
         return Response.json(updatedObjectMarkdown);
+      }
+
+      if (request.method === "POST" && url.pathname === "/blocks/append") {
+        return Response.json(appendedBlocksObject);
+      }
+
+      if (request.method === "POST" && url.pathname === "/blocks/daily-note/append") {
+        return new Response("", { status: 200 });
+      }
+
+      if (request.method === "PATCH" && url.pathname === "/blocks/block") {
+        return Response.json(updatedBlockObject);
+      }
+
+      if (request.method === "DELETE" && url.pathname === "/block") {
+        const objectId = url.searchParams.get("objectId");
+        const blockId = url.searchParams.get("blockId");
+        if (objectId === null || objectId === "" || blockId === null || blockId === "") {
+          return Response.json(
+            {
+              code: "cap_invalid_input",
+              message: "Missing required query parameters: objectId and blockId.",
+            },
+            { status: 400 },
+          );
+        }
+        return Response.json(deletedBlockObject);
       }
 
       if (request.method === "POST" && url.pathname === "/objects/search") {
