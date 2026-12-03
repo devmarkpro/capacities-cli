@@ -6,6 +6,7 @@ Thanks for your interest in contributing.
 ## Prerequisites
 
 - [Bun](https://bun.sh) 1.4.5 (pinned in `package.json` under `packageManager`)
+- [Node.js](https://nodejs.org) 24 with npm (needed for the npm launcher, tarball staging, and install smoke tests in `bun run check`)
 - [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) 2.0.0 (`openspec`, or automatically invoked via `bun run check:specs`)
 
 ## Local setup

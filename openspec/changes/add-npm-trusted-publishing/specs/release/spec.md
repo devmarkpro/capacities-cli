@@ -45,7 +45,7 @@ The meta package SHALL declare no runtime `dependencies`, preserve the community
 #### Scenario: Unsupported platform or missing platform binary
 - **WHEN** `capacities` runs on an unsupported OS, CPU architecture, or libc, or when the matching optional platform package is missing
 - **THEN** stdout stays empty and the launcher exits with code 1
-- **AND** stderr contains one structured JSON error line `{"error":{"code":"unsupported_platform",...}}` by default, or human-readable error text when `--pretty` or `--output text` is passed
+- **AND** stderr contains one structured JSON error line `{"error":{"code":"unsupported_platform",...}}` by default (a launcher-only error code intentionally outside the compiled binary's `capacities schema` catalogue), or human-readable error text when `--pretty` or `--output text` is passed without conflicting JSON flags
 
 #### Scenario: Platform binary fails to execute
 - **WHEN** spawning the resolved platform binary fails with `ENOENT` or `EACCES` (such as a glibc binary on a musl Linux host)

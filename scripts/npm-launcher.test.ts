@@ -2,21 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { chmod, copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { NPM_PLATFORM_PACKAGES, TARGETS } from "./release";
+import { detectHostTarget } from "./smoke-npm";
 
 const LAUNCHER_SOURCE = resolve(import.meta.dir, "../npm/bin/capacities.js");
 
 function hostPackageInfo(): { pkg: string; bin: string } {
-  const key = `${process.platform}:${process.arch}`;
-  const map: Record<string, { pkg: string; bin: string }> = {
-    "darwin:arm64": { pkg: "@devmarkpro/capacities-cli-darwin-arm64", bin: "capacities" },
-    "darwin:x64": { pkg: "@devmarkpro/capacities-cli-darwin-x64", bin: "capacities" },
-    "linux:x64": { pkg: "@devmarkpro/capacities-cli-linux-x64", bin: "capacities" },
-    "linux:arm64": { pkg: "@devmarkpro/capacities-cli-linux-arm64", bin: "capacities" },
-    "win32:x64": { pkg: "@devmarkpro/capacities-cli-windows-x64", bin: "capacities.exe" },
-  };
-  const info = map[key];
-  if (!info) throw new Error(`Unsupported test host: ${key}`);
-  return info;
+  const descriptor = NPM_PLATFORM_PACKAGES[detectHostTarget()];
+  return { pkg: descriptor.name, bin: descriptor.binaryFilename };
 }
 
 async function createLauncherFixture(options: { withPlatformPackage?: boolean } = {}) {
@@ -122,9 +115,10 @@ describe("npm CJS launcher", () => {
         expect(res.stderr).toContain("Hint:");
         expect(() => JSON.parse(res.stderr)).toThrow();
       }
-      // Last output flag wins, trailing --output without value stays JSON, and flags after "--" do not switch to text mode.
+      // Conflicting output flags fall back to JSON, trailing --output stays JSON, and flags after "--" stay JSON.
       for (const flagArgs of [
         ["--pretty", "--json"],
+        ["--json", "--pretty"],
         ["--pretty", "--output=json"],
         ["--", "--pretty"],
         ["--output"],
@@ -177,7 +171,7 @@ describe("npm CJS launcher", () => {
     const fixture = await createLauncherFixture({ withPlatformPackage: false });
     try {
       const script = `
-        const { runLauncher } = require(${JSON.stringify(fixture.launcherPath)});
+        const { PLATFORMS, runLauncher } = require(${JSON.stringify(fixture.launcherPath)});
         const chunks = [];
         const stderr = { write: (s) => chunks.push(s) };
         const code1 = runLauncher({ platform: "win32", arch: "arm64", args: ["--json"], stderr });
@@ -209,12 +203,19 @@ describe("npm CJS launcher", () => {
         });
         const err3 = JSON.parse(eaccesChunks.join(""));
 
-        process.stdout.write(JSON.stringify({ code1, err1, code2, killedWith, code3, err3 }));
+        process.stdout.write(JSON.stringify({ platforms: PLATFORMS, code1, err1, code2, killedWith, code3, err3 }));
       `;
       const res = await runNode(["-e", script], fixture.dir);
       expect(res.exitCode).toBe(0);
       expect(res.stderr).toBe("");
       const out = JSON.parse(res.stdout);
+      const expectedPlatforms = Object.fromEntries(
+        TARGETS.map((target) => {
+          const d = NPM_PLATFORM_PACKAGES[target];
+          return [`${d.os[0]}:${d.cpu[0]}`, { pkg: d.name, bin: d.binaryFilename }];
+        }),
+      );
+      expect(out.platforms).toEqual(expectedPlatforms);
       expect(out.code1).toBe(1);
       expect(out.err1.error.code).toBe("unsupported_platform");
       expect(out.err1.error.details.platform).toBe("win32");

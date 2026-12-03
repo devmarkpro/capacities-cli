@@ -63,8 +63,9 @@ The launcher:
 4. Forwards `result.status` directly, or re-raises `result.signal` via `process.kill(process.pid, result.signal)` so shell exit codes match the underlying binary.
 5. On unsupported OS/arch, missing optional platform package (`--no-optional` / `--omit=optional`), or spawn `ENOENT`/`EACCES` (such as a glibc binary on Alpine musl where a package manager ignored `"libc"`), writes nothing to stdout, emits a structured error on stderr, and exits `1`.
 
-Error formatting follows `cli-errors`: by default stderr receives one JSON line `{"error":{"code":"unsupported_platform","message":"...","exitCode":1,"retryable":false,"hint":"...","details":{...}}}` naming the detected platform, expected package, and GitHub Releases fallback.
-When `--pretty` or `--output text` / `--output=text` is present in `process.argv.slice(2)`, stderr receives plain human-readable text without JSON.
+Error formatting mirrors the `cli-errors` envelope: by default stderr receives one JSON line `{"error":{"code":"unsupported_platform","message":"...","exitCode":1,"retryable":false,"hint":"...","details":{...}}}` naming the detected platform, expected package, and GitHub Releases fallback.
+Because `unsupported_platform` can only be emitted by the install launcher before the compiled binary starts, it is intentionally launcher-only and not added to the compiled binary's `capacities schema` error catalogue.
+When `--pretty` or `--output text` / `--output=text` is present in `process.argv.slice(2)` without conflicting JSON/NDJSON flags, stderr receives plain human-readable text without JSON; conflicting output flags fall back safely to JSON.
 No `postinstall` script is used because `--ignore-scripts` and Bun's default untrusted-script policy block lifecycle hooks.
 
 Cross-platform runtime note: `npm install -g`, `npx`, `pnpm`, and `bunx` (which provides a temporary `node` shim when Node is absent) work across macOS, Linux, and Windows.
@@ -73,7 +74,7 @@ We document this limitation explicitly in `README.md` and steer Bun-only users t
 
 ### Reject SemVer build metadata in release tags
 
-Update `scripts/release.ts` and `openspec/specs/release/spec.md` to reject SemVer build metadata (`+...`) in release tags.
+Update `scripts/release.ts` and the delta spec in `specs/release/spec.md` (synced into `openspec/specs/release/spec.md` on post-merge archive) to reject SemVer build metadata (`+...`) in release tags.
 npm normalizes versions with `semver.clean`, stripping build metadata on publish, so `v0.1.0-rc.1+build.7` would publish to npm as `0.1.0-rc.1` and collide with `v0.1.0-rc.1`.
 Rejecting build metadata at tag validation keeps one exact version string across Git tags, GitHub Releases, compiled binaries, and all six npm packages.
 

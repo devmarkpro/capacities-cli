@@ -30,26 +30,27 @@ const PLATFORMS = {
 };
 
 function isTextOutputRequested(args) {
-  let textMode = false;
+  let sawText = false;
+  let sawStructured = false;
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
     if (arg === "--") break;
     if (arg === "--pretty") {
-      textMode = true;
+      sawText = true;
     } else if (arg === "--json") {
-      textMode = false;
+      sawStructured = true;
     } else if (arg === "--output" && i + 1 < args.length) {
       i += 1;
       const mode = args[i];
-      if (mode === "text") textMode = true;
-      else if (mode === "json" || mode === "ndjson") textMode = false;
+      if (mode === "text") sawText = true;
+      else if (mode === "json" || mode === "ndjson") sawStructured = true;
     } else if (arg === "--output=text") {
-      textMode = true;
+      sawText = true;
     } else if (arg === "--output=json" || arg === "--output=ndjson") {
-      textMode = false;
+      sawStructured = true;
     }
   }
-  return textMode;
+  return sawText && !sawStructured;
 }
 
 function writeLauncherError(stderr, args, message, hint, details) {
