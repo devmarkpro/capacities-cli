@@ -53,7 +53,7 @@ A failed check or missing binary SHALL prevent publication of the whole release.
 ### Requirement: Checksums and build provenance
 Every published binary SHALL have a SHA-256 entry in `checksums.txt` and a GitHub build-provenance attestation.
 Checksum generation SHALL fail on missing, empty, or unexpected binary files.
-Checksum generation SHALL confine the release directory to the working directory after resolving symbolic links and SHALL fail with a nonzero exit code without reading or writing outside the workspace.
+Checksum generation SHALL confine the release directory to the working directory after resolving symbolic links. When it resolves outside, generation SHALL exit nonzero without reading or writing outside.
 Publication SHALL wait for successful attestation and SHALL NOT overwrite an existing release.
 
 #### Scenario: Complete checksum manifest
