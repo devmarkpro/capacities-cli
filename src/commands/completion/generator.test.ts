@@ -27,6 +27,7 @@ describe("shell completion generator", () => {
 
       // Registered groups, commands, auto-wired flags, global options, and enum values.
       expect(first).toContain("auth");
+      expect(first).toContain("blocks");
       expect(first).toContain("space");
       expect(first).toContain("object");
       expect(first).toContain("objects");
@@ -40,6 +41,7 @@ describe("shell completion generator", () => {
       expect(first).toContain(optionToken(shell, "dry-run"));
       expect(first).toContain(optionToken(shell, "yes"));
       expect(first).toContain(optionToken(shell, "data"));
+      expect(first).toContain(optionToken(shell, "no-timestamp"));
       expect(first).toContain("createdAt");
       expect(first).toContain("lastUpdated");
       expect(first).toContain("ndjson");
@@ -133,6 +135,7 @@ describe("shell completion generator", () => {
 
         expect(probe('capacities ""', 1)).toEqual([
           "auth",
+          "blocks",
           "completion",
           "doctor",
           "object",
@@ -140,6 +143,12 @@ describe("shell completion generator", () => {
           "schema",
           "space",
           "version",
+        ]);
+        expect(probe('capacities blocks ""', 2)).toEqual([
+          "append",
+          "daily-note-append",
+          "delete",
+          "update",
         ]);
         expect(probe('capacities space ""', 2)).toEqual(["get", "structures"]);
         expect(probe('capacities completion ""', 2)).toEqual(["bash", "fish", "powershell", "zsh"]);
@@ -192,6 +201,7 @@ describe("shell completion generator", () => {
 
         expect(probeFish("capacities ")).toEqual([
           "auth",
+          "blocks",
           "completion",
           "doctor",
           "object",
@@ -199,6 +209,12 @@ describe("shell completion generator", () => {
           "schema",
           "space",
           "version",
+        ]);
+        expect(probeFish("capacities blocks ")).toEqual([
+          "append",
+          "daily-note-append",
+          "delete",
+          "update",
         ]);
         expect(probeFish("capacities space ")).toEqual(["get", "structures"]);
         expect(probeFish("capacities completion ")).toEqual(["bash", "fish", "powershell", "zsh"]);

@@ -184,6 +184,62 @@ export const UPDATED_OBJECT_MARKDOWN_FIXTURE: z.output<typeof getObjectResponseS
   },
 };
 
+/** Documented example fixture for POST /blocks/append. */
+export const APPENDED_BLOCKS_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: OBJECT_FIXTURE.id,
+  structureId: OBJECT_FIXTURE.structureId,
+  collections: OBJECT_FIXTURE.collections,
+  properties: OBJECT_FIXTURE.properties,
+  blocks: {
+    notes: [
+      {
+        id: "0742d198-776c-4329-8524-9f320908d425",
+        type: "TextBlock",
+        tokens: [{ type: "TextToken", text: "Chapter 1 summary", style: {} }],
+        blocks: [],
+        hierarchy: { key: "Base", val: 0 },
+      },
+      {
+        id: "3e8a1b54-5c42-4d79-b716-2f5a91c8e402",
+        type: "TextBlock",
+        tokens: [{ type: "TextToken", text: "Appended paragraph", style: {} }],
+        blocks: [],
+        hierarchy: { key: "Base", val: 0 },
+      },
+    ],
+  },
+};
+
+/** Documented example fixture for PATCH /blocks/block. */
+export const UPDATED_BLOCK_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: OBJECT_FIXTURE.id,
+  structureId: OBJECT_FIXTURE.structureId,
+  collections: OBJECT_FIXTURE.collections,
+  properties: OBJECT_FIXTURE.properties,
+  blocks: {
+    notes: [
+      {
+        id: "0742d198-776c-4329-8524-9f320908d425",
+        type: "TextBlock",
+        tokens: [{ type: "TextToken", text: "Updated block text", style: {} }],
+        blocks: [],
+        hierarchy: { key: "Base", val: 0 },
+      },
+    ],
+  },
+};
+
+/** Documented example fixture for DELETE /block. */
+export const DELETED_BLOCK_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: OBJECT_FIXTURE.id,
+  structureId: OBJECT_FIXTURE.structureId,
+  collections: OBJECT_FIXTURE.collections,
+  properties: OBJECT_FIXTURE.properties,
+  blocks: {
+    notes: [],
+  },
+};
+
 // Sanity check at module load time so fixtures never drift from the SDK schemas.
 getSpaceResponseSchema.parse(SPACE_FIXTURE);
 getSpaceStructuresResponseSchema.parse(SPACE_STRUCTURES_FIXTURE);
@@ -194,5 +250,8 @@ getObjectResponseSchema.parse(URL_OBJECT_FIXTURE);
 objectMarkdownResponseSchema.parse(OBJECT_MARKDOWN_FIXTURE);
 getObjectResponseSchema.parse(CREATED_OBJECT_MARKDOWN_FIXTURE);
 getObjectResponseSchema.parse(UPDATED_OBJECT_MARKDOWN_FIXTURE);
+getObjectResponseSchema.parse(APPENDED_BLOCKS_OBJECT_FIXTURE);
+getObjectResponseSchema.parse(UPDATED_BLOCK_OBJECT_FIXTURE);
+getObjectResponseSchema.parse(DELETED_BLOCK_OBJECT_FIXTURE);
 searchObjectsResponseSchema.parse(OBJECT_SEARCH_FIXTURE);
 listObjectsResponseSchema.parse(OBJECT_LIST_FIXTURE);

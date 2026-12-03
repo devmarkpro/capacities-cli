@@ -288,6 +288,26 @@
       "method": "GET",
       "path": "/objects/time",
       "fixture": "OBJECT_LIST_FIXTURE"
+    },
+    "blocksAppend": {
+      "method": "POST",
+      "path": "/blocks/append",
+      "fixture": "APPENDED_BLOCKS_OBJECT_FIXTURE"
+    },
+    "blocksDailyNoteAppend": {
+      "method": "POST",
+      "path": "/blocks/daily-note/append",
+      "fixture": null
+    },
+    "blocksUpdate": {
+      "method": "PATCH",
+      "path": "/blocks/block",
+      "fixture": "UPDATED_BLOCK_OBJECT_FIXTURE"
+    },
+    "blocksDelete": {
+      "method": "DELETE",
+      "path": "/block",
+      "fixture": "DELETED_BLOCK_OBJECT_FIXTURE"
     }
   }
 }

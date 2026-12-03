@@ -54,6 +54,10 @@ export const FIXTURE_BINDINGS: Record<string, string | null> = {
   objectsByTag: "OBJECT_LIST_FIXTURE",
   objectsByCollection: "OBJECT_LIST_FIXTURE",
   objectsByTime: "OBJECT_LIST_FIXTURE",
+  blocksAppend: "APPENDED_BLOCKS_OBJECT_FIXTURE",
+  blocksDailyNoteAppend: null,
+  blocksUpdate: "UPDATED_BLOCK_OBJECT_FIXTURE",
+  blocksDelete: "DELETED_BLOCK_OBJECT_FIXTURE",
 };
 
 function hash(value: string): string {

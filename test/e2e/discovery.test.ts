@@ -21,6 +21,11 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(manifest.notice).toBe(NON_AFFILIATION_NOTICE);
     expect(manifest.groups).toEqual([
       { name: "auth", summary: "Store, inspect and remove the Capacities API token." },
+      {
+        name: "blocks",
+        summary:
+          "Append blocks or Markdown to objects and daily notes, update blocks, and delete blocks.",
+      },
       { name: "object", summary: "Read, create, update, delete and capture Capacities objects." },
       {
         name: "object markdown",
@@ -39,6 +44,10 @@ describe("schema and version commands (subprocess e2e)", () => {
       "auth login",
       "auth logout",
       "auth status",
+      "blocks append",
+      "blocks daily-note-append",
+      "blocks delete",
+      "blocks update",
       "completion",
       "doctor",
       "object create",
@@ -126,6 +135,74 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(Object.keys(updateEntry.inputSchema.properties)).toEqual(["id", "markdown"]);
     expect(updateEntry.description).toContain("Body content after the frontmatter is ignored");
     expect(updateEntry.description).toContain("On a whiteboard, only title and tags are updated");
+  });
+
+  test("capacities schema blocks <subcommand> exposes accurate effects, options, and body schemas", async () => {
+    const appendResult = await runCliSubprocess({ argv: ["schema", "blocks", "append"] });
+    expect(appendResult.exitCode).toBe(ExitCode.Success);
+    const appendEntry = JSON.parse(appendResult.stdout);
+    expect(appendEntry.name).toBe("blocks append");
+    expect(appendEntry.effect).toBe("write");
+    expect(appendEntry.idempotent).toBeFalse();
+    expect(appendEntry.options.map((opt: { name: string }) => opt.name)).toEqual([
+      "propertyId",
+      "parentBlockId",
+      "position",
+      "afterBlock",
+      "markdown",
+      "file",
+      "data",
+      "dryRun",
+    ]);
+    expect(Object.keys(appendEntry.inputSchema.properties)).toEqual([
+      "id",
+      "propertyId",
+      "parentBlockId",
+      "position",
+      "blocks",
+      "markdown",
+    ]);
+    expect(appendEntry.description).toContain("On a whiteboard");
+
+    const dailyResult = await runCliSubprocess({
+      argv: ["schema", "blocks", "daily-note-append"],
+    });
+    expect(dailyResult.exitCode).toBe(ExitCode.Success);
+    const dailyEntry = JSON.parse(dailyResult.stdout);
+    expect(dailyEntry.name).toBe("blocks daily-note-append");
+    expect(dailyEntry.effect).toBe("write");
+    expect(dailyEntry.idempotent).toBeFalse();
+    expect(dailyEntry.options.map((opt: { flags: string }) => opt.flags)).toContain(
+      "--no-timestamp",
+    );
+    expect(Object.keys(dailyEntry.outputSchema.properties)).toEqual([
+      "changed",
+      "queued",
+      "date",
+      "noTimeStamp",
+    ]);
+
+    const updateResult = await runCliSubprocess({ argv: ["schema", "blocks", "update"] });
+    expect(updateResult.exitCode).toBe(ExitCode.Success);
+    const updateEntry = JSON.parse(updateResult.stdout);
+    expect(updateEntry.name).toBe("blocks update");
+    expect(updateEntry.effect).toBe("write");
+    expect(updateEntry.idempotent).toBeTrue();
+    expect(Object.keys(updateEntry.inputSchema.properties)).toEqual([
+      "id",
+      "blockId",
+      "propertyId",
+      "block",
+    ]);
+
+    const deleteResult = await runCliSubprocess({ argv: ["schema", "blocks", "delete"] });
+    expect(deleteResult.exitCode).toBe(ExitCode.Success);
+    const deleteEntry = JSON.parse(deleteResult.stdout);
+    expect(deleteEntry.name).toBe("blocks delete");
+    expect(deleteEntry.effect).toBe("destructive");
+    expect(deleteEntry.idempotent).toBeTrue();
+    expect(deleteEntry.options.map((opt: { name: string }) => opt.name)).toEqual(["dryRun", "yes"]);
+    expect(Object.keys(deleteEntry.inputSchema.properties)).toEqual(["objectId", "blockId"]);
   });
 
   test("capacities schema <unknown> fails with exit code 2 and suggests closest commands", async () => {
