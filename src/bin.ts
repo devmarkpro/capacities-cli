@@ -15,4 +15,5 @@ function selectTokenStore(): TokenStore {
 }
 
 const exitCode = await runCli(process.argv.slice(2), createProcessRuntime(selectTokenStore()));
-process.exit(exitCode);
+// Set exitCode instead of calling process.exit() so buffered piped stdout/stderr finishes draining.
+process.exitCode = exitCode;
