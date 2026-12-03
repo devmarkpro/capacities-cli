@@ -7,7 +7,7 @@ Thanks for your interest in contributing.
 
 - [Bun](https://bun.sh) 1.4.5 (pinned in `package.json` under `packageManager`)
 - [Node.js](https://nodejs.org) 24 with npm (needed for the npm launcher, tarball staging, and install smoke tests in `bun run check`)
-- [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) 2.0.0 (`openspec`, or automatically invoked via `bun run check:specs`)
+- [OpenSpec CLI](https://github.com/Fission-AI/OpenSpec) 2.0.0 (`openspec`, or invoked automatically via `bun run check:specs`)
 
 ## Local setup
 
@@ -21,44 +21,45 @@ bunx lefthook install
 `.npmrc` and `bunfig.toml` pin the public npm registry (`https://registry.npmjs.org/`).
 Do not commit a `bun.lock` that points at another registry; `bun run check:lockfile` enforces this locally and in CI.
 
+## Build and run from source
+
+Compile a standalone binary to `dist/capacities`:
+
+```bash
+bun run build
+./dist/capacities --help
+```
+
+Or run directly from TypeScript source without compiling:
+
+```bash
+bun run dev -- --help
+```
+
 ## Spec-Driven Development (OpenSpec workflow)
 
-`capacities-cli` follows Spec-Driven Development with [OpenSpec](https://openspec.dev/) using the standard `spec-driven` schema and `core` skill profile.
+`capacities-cli` uses Spec-Driven Development with [OpenSpec](https://openspec.dev/) under the standard `spec-driven` schema and `core` skill profile.
 `openspec/specs/` is the source of truth for shipped behavior, `openspec/changes/<name>/` holds in-flight proposals and delta specs, and `openspec/changes/archive/` keeps the history of shipped changes.
 
 ### When a change needs OpenSpec
 
-- **Observable behavior changes** (new or modified commands, flags, exit codes, output shapes, authentication, error mapping, or agent contract changes): **require** an OpenSpec change under `openspec/changes/<change-name>/`.
-- **Non-behavioral maintenance** (dependency bumps, typo fixes, doc edits, or one-line bug fixes whose spec and test already exist): a plain GitHub issue and PR is enough without ceremony. For pure refactors or tooling changes tracked in OpenSpec, set `skip_specs: true` in `.openspec.yaml`.
-- Keep one logical capability change per OpenSpec folder; split large multi-capability efforts at capability boundaries.
+- Observable behavior changes (new or modified commands, flags, exit codes, output shapes, authentication, error mapping, or agent contract changes) require an OpenSpec change under `openspec/changes/<change-name>/`.
+- Non-behavioral maintenance (dependency bumps, typo fixes, doc edits, or one-line bug fixes whose spec and test already exist) only needs a GitHub issue and PR. For pure refactors or tooling changes tracked in OpenSpec, set `skip_specs: true` in `.openspec.yaml`.
+- Keep one logical capability change per OpenSpec folder and split large multi-capability work at capability boundaries.
 
 ### Full change lifecycle
 
-1. **Open or reference a GitHub issue first.**
-   Every PR must link to a GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`).
-2. **Explore (optional) — `openspec-explore`.**
-   Use when requirements or trade-offs are unclear before drafting artifacts.
-3. **Propose — `openspec-propose`.**
-   Create `openspec/changes/<change-name>/` with `proposal.md`, `specs/<capability>/spec.md`, `design.md` (when needed), and `tasks.md`.
-   Link the GitHub issue in `proposal.md` and record `x-issue: <N>` in `.openspec.yaml`.
-   Review the plan carefully before writing any code.
-4. **Implement — `openspec-apply-change` (fresh session recommended).**
-   Work on a feature branch (never commit directly to `main`), checking off tasks in `tasks.md` as each verification passes.
-   If you are adding a CLI command, follow `.claude/skills/add-command/SKILL.md`.
-   Keep API types grounded in `@capacities/api` Zod schemas and run automated tests against `test/e2e/fake-server.ts`, never the live Capacities API.
-5. **Revise the plan when reality changes — `openspec-update-change`.**
-   If implementation reveals a better design or a needed spec adjustment, update the planning artifacts first and keep them coherent instead of silently drifting from the spec.
-6. **Verify and review before opening a PR.**
-   Run `bun run check` (which includes `check:specs`) and `bun run test:binary`, then run the read-only `pr-reviewer` subagent (`.agents/review-guidelines.md`) in a fresh context window.
-   `pr-reviewer` checks GitHub issue alignment, OpenSpec Completeness/Correctness/Coherence, architecture, security/test integrity, and simplicity.
-7. **Open the PR and merge.**
-   The PR carries both the active OpenSpec change folder (`openspec/changes/<name>/`) and the code side by side so reviewers can inspect intent, delta specs, and implementation together.
-8. **Archive after merge — `openspec-archive-change` (or `openspec archive <name> --yes`).**
-   We follow OpenSpec's **archive-after-merge** policy: only archive after the PR is merged into `main`, so `openspec/specs/` always describes behavior that has actually shipped.
-   Archiving merges delta specs into `openspec/specs/` and moves the change folder into `openspec/changes/archive/YYYY-MM-DD-<name>/` in a small follow-up commit/PR.
-   Use `openspec-sync-specs` only when a long-running change needs to sync specs early for parallel work.
+1. Open or reference a GitHub issue first. Every PR must link to a GitHub issue (`Closes #N`, `Fixes #N`, or `Refs #N`).
+2. Explore (`openspec-explore`, optional) when requirements or tradeoffs are unclear before drafting artifacts.
+3. Propose (`openspec-propose`) by creating `openspec/changes/<change-name>/` with `proposal.md`, `specs/<capability>/spec.md`, `design.md` (when needed), and `tasks.md`. Link the GitHub issue in `proposal.md`, record `x-issue: <N>` in `.openspec.yaml`, and review the plan before writing code.
+4. Implement (`openspec-apply-change`, fresh session recommended) on a feature branch (never commit directly to `main`), checking off tasks in `tasks.md` as each verification passes. Follow `.claude/skills/add-command/SKILL.md` when adding a CLI command. Keep API types grounded in `@capacities/api` Zod schemas and run automated tests against `test/e2e/fake-server.ts`, never the live Capacities API.
+5. Revise the plan (`openspec-update-change`) when implementation reveals a better design or a needed spec adjustment, instead of drifting silently from the spec.
+6. Verify and review before opening a PR. Run `bun run check` (which includes `check:specs`) and `bun run test:binary`, then run the read-only `pr-reviewer` subagent (`.agents/review-guidelines.md`) in a fresh context window. `pr-reviewer` checks GitHub issue alignment, OpenSpec completeness/correctness/coherence, architecture, security/test integrity, and simplicity.
+7. Open the PR and merge. The PR carries both the active OpenSpec change folder (`openspec/changes/<name>/`) and the code side by side so reviewers can inspect intent, delta specs, and implementation together.
+8. Archive after merge (`openspec-archive-change`, or `openspec archive <name> --yes`). Only archive after the PR is merged into `main`, so `openspec/specs/` always describes shipped behavior. Archiving merges delta specs into `openspec/specs/` and moves the change folder into `openspec/changes/archive/YYYY-MM-DD-<name>/` in a small follow-up commit or PR. Use `openspec-sync-specs` only when a long-running change needs to sync specs early for parallel work.
 
-Do not hand-edit generated OpenSpec skills under `.claude/skills/openspec-*`; put project-wide workflow rules in `openspec/config.yaml` and `AGENTS.md`, and run `openspec update` after upgrading the OpenSpec CLI.
+Do not hand-edit generated OpenSpec skills under `.claude/skills/openspec-*`.
+Put project-wide workflow rules in `openspec/config.yaml` and `AGENTS.md`, and run `openspec update` after upgrading the OpenSpec CLI.
 
 ## Checks to run before opening a PR
 

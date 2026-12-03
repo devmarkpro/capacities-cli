@@ -2,7 +2,7 @@ schema: spec-driven
 
 context: |
   capacities-cli is a community project. It is not affiliated with, endorsed by or maintained by Capacities.
-  Never use Capacities branding, the @capacities npm scope or wording that suggests an official tool.
+  Never use the @capacities npm scope or wording that suggests an official tool. The Capacities logo may appear in documentation only for visual attribution alongside a prominent community non-affiliation notice.
   The primary users are AI agents; humans are a secondary audience served through --pretty.
   Every command must satisfy the cli-output, cli-errors, cli-input and cli-discovery specs. A change that needs an exception must modify those specs explicitly.
   API request and response shapes come from the official @capacities/api SDK schemas. Do not hand-write API types.

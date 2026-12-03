@@ -31,7 +31,7 @@ Apply OpenSpec's three verification dimensions (**Completeness**, **Correctness*
 
 ### 3. Repository Architecture and `capacities-cli` Contract
 Verify every item against `AGENTS.md` and the codebase architecture:
-- **Community identity:** No Capacities branding, no `@capacities` npm scope, and no wording suggesting an official tool.
+- **Community identity:** No `@capacities` npm scope and no wording suggesting an official tool. Using the Capacities logo in documentation is permitted only for visual attribution alongside a prominent community non-affiliation notice.
 - **Single command pipeline:** Commands are declared with `defineCommand(...)` and registered in `src/commands/index.ts` (with group summaries in `GROUP_SUMMARIES`). Commands never wire Commander directly and never write directly to `process.stdout` / `process.stderr`.
 - **Output and stream separation:** JSON is the default whether or not stdout is a terminal (never controlled by an env var). Stdout carries only result data; warnings, errors, and prompts go to stderr; on failure stdout stays empty and the last line of stderr in JSON/NDJSON mode is `{"error":{...}}`.
 - **Exit codes and error catalogue:** All failures go through `CliError` and `ERROR_CODES` (`src/core/errors.ts`) with the stable exit code table (`src/core/exit-codes.ts`, codes `0`-`9`).

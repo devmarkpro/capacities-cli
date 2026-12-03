@@ -2,7 +2,8 @@
 
 `capacities-cli` is a community command line interface for the Capacities public HTTP API.
 It is not affiliated with, endorsed by, or maintained by Capacities.
-Never use Capacities branding, the `@capacities` npm scope, or wording that suggests an official tool.
+Never use the `@capacities` npm scope or wording that suggests an official tool.
+The Capacities logo may appear in documentation only for visual attribution alongside a prominent community non-affiliation notice.
 
 ## Start here (mandatory before any action)
 
