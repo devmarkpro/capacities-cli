@@ -117,34 +117,37 @@ export async function lookupPublishedIntegrity(
   );
 }
 
+export function parseDistTagsOutput(stdout: string): Map<string, string> {
+  const tags = new Map<string, string>();
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0) continue;
+    const separator = line.indexOf(":");
+    assert(separator > 0, `Unexpected dist-tag line: ${line}`);
+    const tag = line.slice(0, separator).trim();
+    const version = line.slice(separator + 1).trim();
+    assert(tag.length > 0 && version.length > 0, `Unexpected dist-tag line: ${line}`);
+    tags.set(tag, version);
+  }
+  return tags;
+}
+
 export async function lookupDistTagVersion(
   packageName: string,
   distTag: NpmDistTag,
   runner: NpmCommandRunner,
   cwd: string,
 ): Promise<string | null> {
-  const field = `dist-tags.${distTag}`;
-  const result = await runner(
-    ["view", packageName, field, "--json", "--registry", NPM_REGISTRY_URL],
-    cwd,
-  );
+  const result = await runner(["dist-tag", "ls", packageName, "--registry", NPM_REGISTRY_URL], cwd);
   if (result.exitCode === 0) {
-    const trimmed = result.stdout.trim();
-    if (trimmed.length === 0) {
-      return null;
-    }
-    const parsed = JSON.parse(trimmed) as unknown;
-    assert(
-      typeof parsed === "string" && parsed.length > 0,
-      `Unexpected ${field} value for ${packageName}: ${trimmed}`,
-    );
-    return parsed;
+    const tags = parseDistTagsOutput(result.stdout);
+    return tags.get(distTag) ?? null;
   }
   if (isNpmNotFound(result)) {
     return null;
   }
   throw new Error(
-    `Failed to query ${field} for ${packageName} on ${NPM_REGISTRY_URL} (exit ${result.exitCode}): ${result.stderr || result.stdout}`,
+    `Failed to query dist-tags for ${packageName} on ${NPM_REGISTRY_URL} (exit ${result.exitCode}): ${result.stderr || result.stdout}`,
   );
 }
 

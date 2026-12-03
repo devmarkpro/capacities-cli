@@ -46,7 +46,7 @@ describe("npm trusted publishing script", () => {
         const calls: string[][] = [];
         const runner: NpmCommandRunner = async (args) => {
           calls.push(args);
-          if (args[0] === "view") {
+          if (args[0] === "view" || args[0] === "dist-tag") {
             return {
               stdout: JSON.stringify({ error: { code: "E404", summary: "Not found" } }),
               stderr: "npm error code E404\n",
@@ -107,6 +107,13 @@ describe("npm trusted publishing script", () => {
           }
           return {
             stdout: JSON.stringify({ error: { code: "E404" } }),
+            stderr: "npm error code E404\n",
+            exitCode: 1,
+          };
+        }
+        if (args[0] === "dist-tag") {
+          return {
+            stdout: "",
             stderr: "npm error code E404\n",
             exitCode: 1,
           };
@@ -178,7 +185,7 @@ describe("npm trusted publishing script", () => {
       ).rejects.toThrow("Failed to query");
 
       const publishFailRunner: NpmCommandRunner = async (args) => {
-        if (args[0] === "view") {
+        if (args[0] === "view" || args[0] === "dist-tag") {
           return { stdout: "", stderr: "npm error code E404\n", exitCode: 1 };
         }
         return { stdout: "", stderr: "E403 Forbidden", exitCode: 1 };
@@ -258,7 +265,7 @@ describe("npm trusted publishing script", () => {
         fakeNpm,
         `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> ${JSON.stringify(logFile)}
-if [[ "$1" == "view" ]]; then
+if [[ "$1" == "view" || "$1" == "dist-tag" ]]; then
   echo '{"error":{"code":"E404"}}'
   exit 1
 fi
@@ -296,8 +303,8 @@ exit 0
             exitCode: 1,
           };
         }
-        if (args[0] === "view" && args[2] === "dist-tags.latest") {
-          return { stdout: JSON.stringify("0.2.0"), stderr: "", exitCode: 0 };
+        if (args[0] === "dist-tag" && args[1] === "ls") {
+          return { stdout: "latest: 0.2.0\n", stderr: "", exitCode: 0 };
         }
         publishCalls.push(args);
         return { stdout: "", stderr: "", exitCode: 0 };
@@ -313,15 +320,23 @@ exit 0
       ).rejects.toThrow("Refusing to move latest dist-tag backward");
       expect(publishCalls).toHaveLength(0);
 
-      // Empty stdout on dist-tags.<tag> returns null, and non-404 fails clearly.
+      // Missing requested tag returns null, next is read independently when latest is absent, and non-404 fails clearly.
       expect(
         await lookupDistTagVersion(
           NPM_META_PACKAGE,
           "latest",
-          async () => ({ stdout: "", stderr: "", exitCode: 0 }),
+          async () => ({ stdout: "next: 0.1.0-rc.2\n", stderr: "", exitCode: 0 }),
           ".",
         ),
       ).toBeNull();
+      expect(
+        await lookupDistTagVersion(
+          NPM_META_PACKAGE,
+          "next",
+          async () => ({ stdout: "next: 0.1.0-rc.2\n", stderr: "", exitCode: 0 }),
+          ".",
+        ),
+      ).toBe("0.1.0-rc.2");
       await expect(
         lookupDistTagVersion(
           NPM_META_PACKAGE,
@@ -329,13 +344,13 @@ exit 0
           async () => ({ stdout: "", stderr: "E500", exitCode: 1 }),
           ".",
         ),
-      ).rejects.toThrow("Failed to query dist-tags.latest");
+      ).rejects.toThrow("Failed to query dist-tags");
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
   }, 60_000);
 
-  test("refuses to move next dist-tag backward when a newer prerelease is already published", async () => {
+  test("refuses to move next dist-tag backward when next exists and latest is absent", async () => {
     const fixture = await createStagedTarballs("v0.1.0-rc.1");
     try {
       const publishCalls: string[][] = [];
@@ -347,8 +362,9 @@ exit 0
             exitCode: 1,
           };
         }
-        if (args[0] === "view" && args[2] === "dist-tags.next") {
-          return { stdout: JSON.stringify("0.1.0-rc.2"), stderr: "", exitCode: 0 };
+        if (args[0] === "dist-tag" && args[1] === "ls") {
+          // Only `next` exists in the dist-tag map (`latest` is absent).
+          return { stdout: "next: 0.1.0-rc.2\n", stderr: "", exitCode: 0 };
         }
         publishCalls.push(args);
         return { stdout: "", stderr: "", exitCode: 0 };
