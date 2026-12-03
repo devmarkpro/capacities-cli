@@ -93,10 +93,9 @@ const mediaAbortOutputSchema = z.object({
   aborted: z.boolean(),
 });
 
-const STRIP_ON_RESUME_FLAGS = new Set([
-  "--resume",
-  "--part-size",
-  "--start-part",
+const RESUME_ONLY_FLAGS = new Set(["--resume", "--part-size", "--start-part"]);
+
+const INIT_METADATA_FLAGS = new Set([
   "--title",
   "--collection",
   "--file-type",
@@ -104,10 +103,52 @@ const STRIP_ON_RESUME_FLAGS = new Set([
   "--data",
 ]);
 
-const GLOBAL_VALUE_FLAGS = new Set(["-o", "--output", "--fields", "--timeout"]);
+const STRIP_ON_RESUME_FLAGS = new Set([...RESUME_ONLY_FLAGS, ...INIT_METADATA_FLAGS]);
+
+const MEDIA_UPLOAD_VALUE_FLAGS = new Set([
+  "--output",
+  "--fields",
+  "--timeout",
+  ...STRIP_ON_RESUME_FLAGS,
+]);
 
 function hasFlag(raw: RawCommandInput, key: string): boolean {
   return Object.hasOwn(raw.flags, key) && raw.flags[key] !== undefined;
+}
+
+function stripFlagsFromArgv(
+  argv: readonly string[],
+  flagsToStrip: ReadonlySet<string>,
+): { readonly cleaned: string[]; readonly tail: readonly string[] } {
+  const cleaned: string[] = [];
+  let tail: readonly string[] = [];
+
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index];
+    if (token === undefined) continue;
+    if (token === "--") {
+      tail = argv.slice(index);
+      break;
+    }
+    if (flagsToStrip.has(token)) {
+      index += 1;
+      continue;
+    }
+    const equalsIndex = token.indexOf("=");
+    if (equalsIndex !== -1 && flagsToStrip.has(token.slice(0, equalsIndex))) {
+      continue;
+    }
+    cleaned.push(token);
+    if (MEDIA_UPLOAD_VALUE_FLAGS.has(token) && index + 1 < argv.length) {
+      const value = argv[index + 1];
+      if (value !== undefined) {
+        cleaned.push(value);
+      }
+      index += 1;
+    }
+  }
+
+  return { cleaned, tail };
 }
 
 /**
@@ -123,34 +164,7 @@ export function buildMediaUploadResumeArgv(
     readonly startPart: number;
   },
 ): string[] {
-  const cleaned: string[] = [];
-  let tail: readonly string[] = [];
-
-  for (let index = 0; index < argv.length; index++) {
-    const token = argv[index];
-    if (token === undefined) continue;
-    if (token === "--") {
-      tail = argv.slice(index);
-      break;
-    }
-    if (STRIP_ON_RESUME_FLAGS.has(token)) {
-      index += 1;
-      continue;
-    }
-    const equalsIndex = token.indexOf("=");
-    if (equalsIndex !== -1 && STRIP_ON_RESUME_FLAGS.has(token.slice(0, equalsIndex))) {
-      continue;
-    }
-    cleaned.push(token);
-    if (GLOBAL_VALUE_FLAGS.has(token) && index + 1 < argv.length) {
-      const value = argv[index + 1];
-      if (value !== undefined) {
-        cleaned.push(value);
-      }
-      index += 1;
-    }
-  }
-
+  const { cleaned, tail } = stripFlagsFromArgv(argv, STRIP_ON_RESUME_FLAGS);
   return [
     ...cleaned,
     "--resume",
@@ -161,6 +175,33 @@ export function buildMediaUploadResumeArgv(
     String(resume.startPart),
     ...tail,
   ];
+}
+
+/**
+ * Builds a fresh-upload recovery argv by reusing the original upload arguments and stripping only
+ * resume coordinates while preserving metadata options, global options, and any real `--` tail
+ * (also inserting `--` before a dash-prefixed positional file path if none was present).
+ */
+export function buildMediaUploadFreshArgv(argv: readonly string[], filePath?: string): string[] {
+  const { cleaned, tail } = stripFlagsFromArgv(argv, RESUME_ONLY_FLAGS);
+  if (tail.length === 0 && filePath?.startsWith("-")) {
+    let fileIndex = -1;
+    for (let index = 0; index < cleaned.length; index++) {
+      const token = cleaned[index];
+      if (token === undefined) continue;
+      if (MEDIA_UPLOAD_VALUE_FLAGS.has(token)) {
+        index += 1;
+        continue;
+      }
+      if (token === filePath) {
+        fileIndex = index;
+      }
+    }
+    if (fileIndex !== -1) {
+      return [...cleaned.slice(0, fileIndex), ...cleaned.slice(fileIndex + 1), "--", filePath];
+    }
+  }
+  return [...cleaned, ...tail];
 }
 
 async function normalizeMediaUploadInput(raw: RawCommandInput): Promise<Record<string, unknown>> {
@@ -434,9 +475,7 @@ async function uploadPartsAndComplete(options: {
     }
     const cliError = toCliError(error);
     const abortCommand = formatShellCommand(CLI_NAME, ["media", "abort", uploadId]);
-    const freshUploadArgv = filePath.startsWith("-")
-      ? ["media", "upload", "--", filePath]
-      : ["media", "upload", filePath];
+    const freshUploadArgv = buildMediaUploadFreshArgv(context.argv, filePath);
     const freshUploadCommand = formatShellCommand(CLI_NAME, freshUploadArgv);
 
     if (cliError.retryable) {
@@ -447,6 +486,8 @@ async function uploadPartsAndComplete(options: {
         startPart: resumeStartPart,
       });
       const resumeCommand = formatShellCommand(CLI_NAME, resumeArgv);
+      const objectGetArgv = ["object", "get", uploadId];
+      const objectGetCommand = formatShellCommand(CLI_NAME, objectGetArgv);
       const retryAfterSeconds =
         typeof cliError.details?.retryAfterSeconds === "number"
           ? cliError.details.retryAfterSeconds
@@ -470,7 +511,7 @@ async function uploadPartsAndComplete(options: {
             ...(currentPartNumber === null
               ? [
                   {
-                    command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
+                    command: objectGetCommand,
                     description:
                       "Check whether the media object was already created before starting a new upload.",
                   },
@@ -492,7 +533,7 @@ async function uploadPartsAndComplete(options: {
             ...(currentPartNumber === null
               ? [
                   {
-                    command: formatShellCommand(CLI_NAME, ["object", "get", uploadId]),
+                    command: objectGetCommand,
                     description:
                       "Check whether the media object was already created before retrying completion.",
                   },
@@ -503,6 +544,12 @@ async function uploadPartsAndComplete(options: {
               description: "Abort the pending media upload session instead of resuming.",
             },
           ];
+
+      const primaryRecoveryArgv = sessionExpiresBeforeRetry
+        ? currentPartNumber === null
+          ? objectGetArgv
+          : freshUploadArgv
+        : resumeArgv;
 
       const hint = sessionExpiresBeforeRetry
         ? currentPartNumber === null
@@ -520,7 +567,7 @@ async function uploadPartsAndComplete(options: {
           partCount,
           fileSize,
           ...(expiresAt !== undefined && { expiresAt }),
-          argv: [CLI_NAME, ...resumeArgv],
+          argv: [CLI_NAME, ...primaryRecoveryArgv],
           shell: process.platform === "win32" ? "powershell" : "posix",
         },
         nextSteps,

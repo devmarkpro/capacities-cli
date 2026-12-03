@@ -12,7 +12,7 @@ import { runCli } from "../../cli/run";
 import type { Runtime } from "../../cli/runtime";
 import { CliError } from "../../core/errors";
 import { ExitCode } from "../../core/exit-codes";
-import { buildMediaUploadResumeArgv, readFilePart } from "./index";
+import { buildMediaUploadFreshArgv, buildMediaUploadResumeArgv, readFilePart } from "./index";
 import { inferMimeType } from "./mime";
 
 const COLLECTION_ID = "f17f3a74-1c5e-4e43-8a7f-f0c7d0f13c01";
@@ -172,6 +172,90 @@ describe("buildMediaUploadResumeArgv", () => {
       "10",
       "--start-part",
       "2",
+    ]);
+  });
+});
+
+describe("buildMediaUploadFreshArgv", () => {
+  test("strips only resume flags while preserving metadata options, global options, and real -- tail", () => {
+    const result = buildMediaUploadFreshArgv([
+      "media",
+      "upload",
+      "--title",
+      "Architecture diagram",
+      "--collection=f17f3a74-1c5e-4e43-8a7f-f0c7d0f13c01",
+      "--collection",
+      "a17f3a74-1c5e-4e43-8a7f-f0c7d0f13c02",
+      "--file-type",
+      "image/png",
+      "--file-name=custom.png",
+      "--resume",
+      UPLOAD_ID,
+      "--part-size=10",
+      "--start-part",
+      "2",
+      "--pretty",
+      "--timeout",
+      "60",
+      "--",
+      "-weird-file.png",
+    ]);
+
+    expect(result).toEqual([
+      "media",
+      "upload",
+      "--title",
+      "Architecture diagram",
+      "--collection=f17f3a74-1c5e-4e43-8a7f-f0c7d0f13c01",
+      "--collection",
+      "a17f3a74-1c5e-4e43-8a7f-f0c7d0f13c02",
+      "--file-type",
+      "image/png",
+      "--file-name=custom.png",
+      "--pretty",
+      "--timeout",
+      "60",
+      "--",
+      "-weird-file.png",
+    ]);
+  });
+
+  test("inserts -- before a dash-prefixed positional file path without trapping trailing flags", () => {
+    const result = buildMediaUploadFreshArgv(
+      ["media", "upload", "-weird.png", "--title", "Dash"],
+      "-weird.png",
+    );
+
+    expect(result).toEqual(["media", "upload", "--title", "Dash", "--", "-weird.png"]);
+  });
+
+  test("preserves -- when passed as an option value and still honors a subsequent real -- delimiter", () => {
+    const result = buildMediaUploadFreshArgv([
+      "media",
+      "upload",
+      "--title",
+      "--",
+      "--file-name",
+      "--",
+      "--resume",
+      UPLOAD_ID,
+      "--part-size",
+      "10",
+      "--start-part",
+      "2",
+      "--",
+      "-asset.bin",
+    ]);
+
+    expect(result).toEqual([
+      "media",
+      "upload",
+      "--title",
+      "--",
+      "--file-name",
+      "--",
+      "--",
+      "-asset.bin",
     ]);
   });
 });
@@ -495,7 +579,8 @@ describe("media commands (in-process)", () => {
     );
     expect(JSON.parse(run3.stdout()).changed).toBeTrue();
 
-    // 429 whose wait outlasts the upload session expiry advises starting a fresh upload (and object get on /complete)
+    // 429 whose wait outlasts the upload session expiry advises starting a fresh upload (preserving
+    // original metadata options and matching details.argv to the first recommended nextStep)
     const shortExpiresAt = new Date(Date.now() + 5_000).toISOString();
     const expiredWaitPartServer = startServer({
       mediaUpload: {
@@ -508,16 +593,53 @@ describe("media commands (in-process)", () => {
       CAPACITIES_API_URL: expiredWaitPartServer.url,
       CAPACITIES_API_TOKEN: expiredWaitPartServer.validToken,
     });
-    expect(await runCli(["media", "upload", filePath], expiredWaitPartCtx.runtime)).toBe(
-      ExitCode.RateLimited,
-    );
+    const expiredUploadArgv = [
+      "media",
+      "upload",
+      filePath,
+      "--title",
+      "Retained Title",
+      "--collection",
+      COLLECTION_ID,
+      "--file-name",
+      "retained.bin",
+      "--file-type",
+      "application/octet-stream",
+    ];
+    expect(await runCli(expiredUploadArgv, expiredWaitPartCtx.runtime)).toBe(ExitCode.RateLimited);
     const expiredWaitPartErr = JSON.parse(expiredWaitPartCtx.stderr()).error;
     expect(expiredWaitPartErr.details.retryAfterSeconds).toBe(60);
     expect(expiredWaitPartErr.details.expiresAt).toBe(shortExpiresAt);
+    expect(expiredWaitPartErr.details.argv).toEqual(["capacities", ...expiredUploadArgv]);
     expect(expiredWaitPartErr.hint).toContain("Start a fresh upload instead of resuming");
     expect(expiredWaitPartErr.nextSteps).toHaveLength(1);
     expect(expiredWaitPartErr.nextSteps[0].command).toContain("media upload");
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain("--title");
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain("Retained Title");
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain(`--collection ${COLLECTION_ID}`);
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain("--file-name retained.bin");
+    expect(expiredWaitPartErr.nextSteps[0].command).toContain(
+      "--file-type application/octet-stream",
+    );
     expect(expiredWaitPartErr.nextSteps[0].command).not.toContain("--resume");
+
+    // Re-running details.argv starts a fresh upload that carries all original metadata options
+    const retryFreshServer = startServer({ mediaUpload: { partSize: 10 } });
+    const retryFreshCtx = createInProcessRuntime({
+      CAPACITIES_API_URL: retryFreshServer.url,
+      CAPACITIES_API_TOKEN: retryFreshServer.validToken,
+    });
+    expect(
+      await runCli((expiredWaitPartErr.details.argv as string[]).slice(1), retryFreshCtx.runtime),
+    ).toBe(ExitCode.Success);
+    const retryFreshInit = JSON.parse(retryFreshServer.requests[0]?.body ?? "{}");
+    expect(retryFreshInit).toEqual({
+      fileName: "retained.bin",
+      fileSize: 15,
+      fileType: "application/octet-stream",
+      title: "Retained Title",
+      collections: [COLLECTION_ID],
+    });
 
     const expiredWaitCompleteServer = startServer({
       mediaUpload: {
@@ -532,13 +654,19 @@ describe("media commands (in-process)", () => {
       CAPACITIES_API_URL: expiredWaitCompleteServer.url,
       CAPACITIES_API_TOKEN: expiredWaitCompleteServer.validToken,
     });
-    expect(await runCli(["media", "upload", filePath], expiredWaitCompleteCtx.runtime)).toBe(
+    expect(await runCli(expiredUploadArgv, expiredWaitCompleteCtx.runtime)).toBe(
       ExitCode.RateLimited,
     );
     const expiredWaitCompleteErr = JSON.parse(expiredWaitCompleteCtx.stderr()).error;
+    expect(expiredWaitCompleteErr.details.argv).toEqual(["capacities", "object", "get", UPLOAD_ID]);
     expect(expiredWaitCompleteErr.hint).toContain(`capacities object get ${UPLOAD_ID}`);
-    expect(expiredWaitCompleteErr.nextSteps[0].command).toContain(`object get ${UPLOAD_ID}`);
+    expect(expiredWaitCompleteErr.nextSteps).toHaveLength(2);
+    expect(expiredWaitCompleteErr.nextSteps[0].command).toBe(`capacities object get ${UPLOAD_ID}`);
     expect(expiredWaitCompleteErr.nextSteps[1].command).toContain("media upload");
+    expect(expiredWaitCompleteErr.nextSteps[1].command).toContain("--title");
+    expect(expiredWaitCompleteErr.nextSteps[1].command).toContain("Retained Title");
+    expect(expiredWaitCompleteErr.nextSteps[1].command).toContain(`--collection ${COLLECTION_ID}`);
+    expect(expiredWaitCompleteErr.nextSteps[1].command).not.toContain("--resume");
 
     // Mid-upload timeout on part 2 only (via injected fetch so init and part 1 cannot flake)
     const timeoutServer = startServer({ mediaUpload: { partSize: 10 } });
