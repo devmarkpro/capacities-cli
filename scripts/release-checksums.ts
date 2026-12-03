@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
+import { createReadStream, realpathSync } from "node:fs";
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { compareCodeUnits } from "../src/core/compare";
@@ -10,14 +10,25 @@ export function resolveReleaseDirectory(
   rawDirectory: string | undefined,
   baseDirectory = process.cwd(),
 ): string {
-  const safeBase = resolve(baseDirectory);
-  const target = resolve(safeBase, rawDirectory ?? "dist/release");
-  const safePrefix = safeBase.endsWith(sep) ? safeBase : `${safeBase}${sep}`;
-  assert(
-    target === safeBase || target.startsWith(safePrefix),
-    `Refusing release directory outside workspace: ${rawDirectory}`,
-  );
-  return target;
+  const targetInput = rawDirectory ?? "dist/release";
+  const resolvedBase = resolve(baseDirectory);
+  const canonicalBase = realpathSync(resolvedBase);
+  const candidate = resolve(resolvedBase, targetInput);
+  const resolvedPrefix = resolvedBase.endsWith(sep) ? resolvedBase : `${resolvedBase}${sep}`;
+  const safePrefix = canonicalBase.endsWith(sep) ? canonicalBase : `${canonicalBase}${sep}`;
+  if (
+    candidate !== resolvedBase &&
+    !candidate.startsWith(resolvedPrefix) &&
+    candidate !== canonicalBase &&
+    !candidate.startsWith(safePrefix)
+  ) {
+    throw new Error(`Refusing release directory outside workspace: ${targetInput}`);
+  }
+  const canonicalTarget = realpathSync(candidate);
+  if (canonicalTarget !== canonicalBase && !canonicalTarget.startsWith(safePrefix)) {
+    throw new Error(`Refusing release directory outside workspace: ${targetInput}`);
+  }
+  return canonicalTarget;
 }
 
 export async function checksumManifest(tag: string, directory: string): Promise<string> {
