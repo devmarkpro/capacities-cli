@@ -62,7 +62,6 @@ export interface TarballEntry {
   readonly target: ReleaseTarget | "meta";
   readonly filename: string;
   readonly integrity: string;
-  readonly shasum: string;
   readonly size: number;
   readonly files: readonly string[];
 }
@@ -243,17 +242,14 @@ export function verifyStagedManifests(
 
 export async function computeTarballHashes(
   filePath: string,
-): Promise<{ integrity: string; shasum: string; size: number }> {
+): Promise<{ integrity: string; size: number }> {
   const info = await stat(filePath);
   const sha512 = createHash("sha512");
-  const sha1 = createHash("sha1");
   for await (const chunk of createReadStream(filePath)) {
     sha512.update(chunk);
-    sha1.update(chunk);
   }
   return {
     integrity: `sha512-${sha512.digest("base64")}`,
-    shasum: sha1.digest("hex"),
     size: info.size,
   };
 }
@@ -261,7 +257,6 @@ export async function computeTarballHashes(
 interface NpmPackResultItem {
   filename: string;
   integrity?: string;
-  shasum?: string;
   files?: { path: string }[];
 }
 
@@ -270,7 +265,7 @@ export async function packStagedPackage(
   tarballDir: string,
   expectedFiles: readonly string[],
   npmCommand?: string,
-): Promise<{ filename: string; integrity: string; shasum: string; size: number; files: string[] }> {
+): Promise<{ filename: string; integrity: string; size: number; files: string[] }> {
   const proc = Bun.spawn(
     buildNpmCommandArgs(
       ["pack", "--json", "--ignore-scripts", "--pack-destination", tarballDir],
@@ -309,13 +304,9 @@ export async function packStagedPackage(
   if (packed.integrity) {
     assert.equal(packed.integrity, hashes.integrity, `Integrity mismatch for ${packed.filename}`);
   }
-  if (packed.shasum) {
-    assert.equal(packed.shasum, hashes.shasum, `Shasum mismatch for ${packed.filename}`);
-  }
   return {
     filename: packed.filename,
     integrity: hashes.integrity,
-    shasum: hashes.shasum,
     size: hashes.size,
     files: actualFiles,
   };
@@ -421,7 +412,6 @@ export async function stageNpmPackages(options: StageNpmOptions): Promise<Tarbal
       target: item.target,
       filename: packed.filename,
       integrity: packed.integrity,
-      shasum: packed.shasum,
       size: packed.size,
       files: packed.files,
     });
@@ -440,7 +430,6 @@ export async function stageNpmPackages(options: StageNpmOptions): Promise<Tarbal
     target: "meta",
     filename: metaPacked.filename,
     integrity: metaPacked.integrity,
-    shasum: metaPacked.shasum,
     size: metaPacked.size,
     files: metaPacked.files,
   });

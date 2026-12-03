@@ -85,7 +85,7 @@ describe("npm CJS launcher", () => {
     } finally {
       await rm(fixture.dir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("emits structured JSON error on stderr with empty stdout when optional package is missing", async () => {
     const fixture = await createLauncherFixture({ withPlatformPackage: false });

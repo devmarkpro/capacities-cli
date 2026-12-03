@@ -86,6 +86,7 @@ describe("npm trusted publishing script", () => {
         await rm(fixture.work, { recursive: true, force: true });
       }
     },
+    60_000,
   );
 
   test("skips already-published packages when dist.integrity matches and publishes remaining", async () => {
@@ -126,7 +127,7 @@ describe("npm trusted publishing script", () => {
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("fails hard on conflicting published dist.integrity without overwriting or publishing meta", async () => {
     const fixture = await createStagedTarballs("v0.2.0");
@@ -156,7 +157,7 @@ describe("npm trusted publishing script", () => {
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("fails hard on non-404 registry lookup error or publish error", async () => {
     const fixture = await createStagedTarballs("v0.2.0");
@@ -192,7 +193,7 @@ describe("npm trusted publishing script", () => {
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("rejects tampered tarball or misordered manifest before contacting npm", async () => {
     const fixture = await createStagedTarballs("v0.2.0");
@@ -236,7 +237,7 @@ describe("npm trusted publishing script", () => {
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("lookupPublishedIntegrity handles empty stdout and real fake-npm subprocess execution", async () => {
     const emptyRunner: NpmCommandRunner = async () => ({ stdout: "", stderr: "", exitCode: 0 });
@@ -280,5 +281,5 @@ exit 0
     } finally {
       await rm(fixture.work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });

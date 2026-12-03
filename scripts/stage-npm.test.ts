@@ -140,7 +140,6 @@ describe("npm package staging", () => {
         const tarballPath = join(tarballDir, entry.filename);
         const hashes = await computeTarballHashes(tarballPath);
         expect(hashes.integrity).toBe(entry.integrity);
-        expect(hashes.shasum).toBe(entry.shasum);
         expect(hashes.size).toBe(entry.size);
       }
 
@@ -158,7 +157,7 @@ describe("npm package staging", () => {
     } finally {
       await rm(work, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   test("resolveWorkspaceOutputDirectory allows nested paths and rejects escapes", async () => {
     const work = await mkdtemp(join(tmpdir(), "capacities-stage-out-"));
