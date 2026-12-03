@@ -35,6 +35,8 @@ export type QueryValue =
 export interface RequestOptions {
   readonly query?: Readonly<Record<string, QueryValue>>;
   readonly body?: unknown;
+  /** Raw binary payload sent with `Content-Type: application/octet-stream`. Mutually exclusive with `body`. */
+  readonly binaryBody?: Uint8Array;
 }
 
 /**
@@ -165,18 +167,37 @@ export class CapacitiesHttpClient {
       Accept: "application/json",
     };
 
-    const hasBody = method !== "GET" && method !== "DELETE" && options.body !== undefined;
-    if (hasBody) {
+    if (options.body !== undefined && options.binaryBody !== undefined) {
+      throw new CliError(
+        "internal_error",
+        "Cannot provide both JSON body and binaryBody in the same request.",
+      );
+    }
+
+    const allowsBody = method !== "GET" && method !== "DELETE";
+    const hasJsonBody = allowsBody && options.body !== undefined;
+    const hasBinaryBody = allowsBody && options.binaryBody !== undefined;
+    if (hasJsonBody) {
       headers["Content-Type"] = "application/json";
+    } else if (hasBinaryBody) {
+      headers["Content-Type"] = "application/octet-stream";
     }
 
     // In dry-run mode, never send any request to the API (including preliminary GETs).
     if (this.config.dryRun === true) {
+      const dryRunBody = hasJsonBody
+        ? options.body
+        : hasBinaryBody && options.binaryBody !== undefined
+          ? {
+              contentType: "application/octet-stream",
+              byteLength: options.binaryBody.byteLength,
+            }
+          : undefined;
       throw new DryRunInterrupt({
         method,
         url: url.toString(),
         ...(Object.keys(queryRecord).length > 0 && { query: queryRecord }),
-        ...(hasBody && { body: options.body }),
+        ...(dryRunBody !== undefined && { body: dryRunBody }),
         headers,
       });
     }
@@ -185,13 +206,19 @@ export class CapacitiesHttpClient {
       throw createAuthRequiredCliError();
     }
 
+    const fetchBody = hasJsonBody
+      ? JSON.stringify(options.body)
+      : hasBinaryBody && options.binaryBody !== undefined
+        ? options.binaryBody
+        : undefined;
+
     let response: Response;
     let bodyText: string;
     try {
       response = await this.config.fetch(url.toString(), {
         method,
         headers,
-        ...(hasBody && { body: JSON.stringify(options.body) }),
+        ...(fetchBody !== undefined && { body: fetchBody }),
         signal: AbortSignal.timeout(this.config.timeoutMs),
       });
       bodyText = response.status === 204 ? "" : await response.text();

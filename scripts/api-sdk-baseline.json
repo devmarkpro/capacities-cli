@@ -249,6 +249,26 @@
       "path": "/object/url",
       "fixture": "URL_OBJECT_FIXTURE"
     },
+    "mediaUploadInit": {
+      "method": "POST",
+      "path": "/object/media/upload",
+      "fixture": "MEDIA_UPLOAD_INIT_FIXTURE"
+    },
+    "mediaUploadPart": {
+      "method": "PUT",
+      "path": "/object/media/upload/part",
+      "fixture": "MEDIA_UPLOAD_PART_FIXTURE"
+    },
+    "mediaUploadComplete": {
+      "method": "POST",
+      "path": "/object/media/upload/complete",
+      "fixture": "MEDIA_OBJECT_FIXTURE"
+    },
+    "mediaUploadAbort": {
+      "method": "POST",
+      "path": "/object/media/upload/abort",
+      "fixture": null
+    },
     "objectMarkdownGet": {
       "method": "GET",
       "path": "/object/markdown",

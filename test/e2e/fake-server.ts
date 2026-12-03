@@ -5,6 +5,8 @@ import {
   CREATED_OBJECT_FIXTURE,
   CREATED_OBJECT_MARKDOWN_FIXTURE,
   DELETED_BLOCK_OBJECT_FIXTURE,
+  MEDIA_OBJECT_FIXTURE,
+  MEDIA_UPLOAD_INIT_FIXTURE,
   OBJECT_FIXTURE,
   OBJECT_MARKDOWN_FIXTURE,
   OBJECT_SEARCH_FIXTURE,
@@ -28,7 +30,49 @@ export interface RecordedRequest {
   readonly authorization: string | null;
   readonly apiVersion: string | null;
   readonly userAgent: string | null;
+  readonly contentType: string | null;
   readonly body: string;
+  readonly binaryBody?: Uint8Array;
+}
+
+export interface FakeMediaUploadFailureRule {
+  /** Trigger failure on a 1-based part number, `"complete"`, or `"abort"`. */
+  readonly on: number | "complete" | "abort";
+  readonly status: number;
+  readonly code: string;
+  readonly message?: string;
+  readonly resetSeconds?: number;
+  readonly limit?: number;
+  /** Optional delay in milliseconds before responding (for testing timeouts). */
+  readonly delayMs?: number;
+  /** Fail only the first N matching attempts (defaults to always failing when omitted). */
+  readonly times?: number;
+}
+
+export interface FakeMediaUploadOptions {
+  readonly partSize?: number;
+  readonly uploadId?: string;
+  readonly expiresAt?: string;
+  readonly initResponseOverride?: unknown;
+  readonly partResponseOverride?: unknown;
+  readonly completedObject?: unknown;
+  readonly failRules?: readonly FakeMediaUploadFailureRule[];
+  readonly requireExistingSessionForAbort?: boolean;
+}
+
+export interface FakeMediaUploadSession {
+  readonly id: string;
+  status: "pending" | "completed" | "aborted";
+  readonly fileName: string;
+  readonly fileType: string;
+  readonly fileSize: number;
+  readonly partSize: number;
+  readonly partCount: number;
+  readonly expiresAt: string;
+  readonly title?: string | undefined;
+  readonly collections?: readonly string[] | undefined;
+  readonly parts: Map<number, Uint8Array>;
+  assembledBytes?: Uint8Array;
 }
 
 export interface FakeRateLimitRule {
@@ -56,6 +100,7 @@ export interface FakeCapacitiesServerOptions {
   readonly searchResults?: z.output<typeof searchObjectsResponseSchema>;
   readonly objectListPages?: readonly z.output<typeof listObjectsResponseSchema>[];
   readonly rateLimitOn?: FakeRateLimitRule;
+  readonly mediaUpload?: FakeMediaUploadOptions;
   readonly handler?: (request: Request, url: URL) => Response | Promise<Response> | undefined;
 }
 
@@ -63,6 +108,7 @@ export interface FakeCapacitiesServer {
   readonly url: string;
   readonly validToken: string;
   readonly requests: readonly RecordedRequest[];
+  readonly mediaUploads: ReadonlyMap<string, FakeMediaUploadSession>;
   stop(): void;
 }
 
@@ -100,14 +146,53 @@ export function startFakeCapacitiesServer(
       : OBJECT_SEARCH_FIXTURE;
   const objectListPages = options.objectListPages ?? OBJECT_LIST_PAGES_FIXTURE;
   const requests: RecordedRequest[] = [];
+  const mediaUploads = new Map<string, FakeMediaUploadSession>();
+  const mediaFailCounts = new Map<FakeMediaUploadFailureRule, number>();
+
+  const matchMediaFailRule = async (
+    target: number | "complete" | "abort",
+  ): Promise<Response | undefined> => {
+    for (const rule of options.mediaUpload?.failRules ?? []) {
+      if (rule.on !== target) continue;
+      const seen = mediaFailCounts.get(rule) ?? 0;
+      if (rule.times !== undefined && seen >= rule.times) continue;
+      mediaFailCounts.set(rule, seen + 1);
+      if (rule.delayMs !== undefined && rule.delayMs > 0) {
+        await Bun.sleep(rule.delayMs);
+      }
+      const headers: Record<string, string> = {};
+      if (rule.status === 429) {
+        const limit = rule.limit ?? (typeof target === "number" ? 120 : 20);
+        const reset = rule.resetSeconds ?? 30;
+        headers.RateLimit = `limit=${limit}, remaining=0, reset=${reset}`;
+      }
+      return Response.json(
+        {
+          code: rule.code,
+          message: rule.message ?? `Simulated media upload failure on ${String(target)}.`,
+        },
+        { status: rule.status, headers },
+      );
+    }
+    return undefined;
+  };
 
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(request) {
       const url = new URL(request.url);
-      const body =
-        request.method === "GET" || request.method === "HEAD" ? "" : await request.text();
+      const contentType = request.headers.get("content-type");
+      const isBinary = contentType?.toLowerCase().startsWith("application/octet-stream") === true;
+      let body = "";
+      let binaryBody: Uint8Array | undefined;
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        if (isBinary) {
+          binaryBody = new Uint8Array(await request.arrayBuffer());
+        } else {
+          body = await request.text();
+        }
+      }
       requests.push({
         method: request.method,
         pathname: url.pathname,
@@ -115,7 +200,9 @@ export function startFakeCapacitiesServer(
         authorization: request.headers.get("authorization"),
         apiVersion: request.headers.get("x-capacities-api-version"),
         userAgent: request.headers.get("user-agent"),
+        contentType,
         body,
+        ...(binaryBody !== undefined && { binaryBody }),
       });
 
       if (options.handler !== undefined) {
@@ -173,6 +260,218 @@ export function startFakeCapacitiesServer(
 
       if (request.method === "POST" && url.pathname === "/object/url") {
         return Response.json(urlObject);
+      }
+
+      if (request.method === "POST" && url.pathname === "/object/media/upload") {
+        if (options.mediaUpload !== undefined && "initResponseOverride" in options.mediaUpload) {
+          return Response.json(options.mediaUpload.initResponseOverride);
+        }
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(body) as Record<string, unknown>;
+        } catch {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Invalid JSON body." },
+            { status: 400 },
+          );
+        }
+        const fileName = typeof parsed.fileName === "string" ? parsed.fileName : "";
+        const fileSize = typeof parsed.fileSize === "number" ? parsed.fileSize : 0;
+        if (fileName.trim() === "" || !Number.isInteger(fileSize) || fileSize <= 0) {
+          return Response.json(
+            {
+              code: "cap_invalid_input",
+              message: "fileName and positive integer fileSize are required.",
+            },
+            { status: 400 },
+          );
+        }
+        const id = options.mediaUpload?.uploadId ?? MEDIA_UPLOAD_INIT_FIXTURE.id;
+        const partSize = options.mediaUpload?.partSize ?? MEDIA_UPLOAD_INIT_FIXTURE.partSize;
+        const partCount = Math.ceil(fileSize / partSize);
+        const fileType =
+          typeof parsed.fileType === "string" && parsed.fileType.trim() !== ""
+            ? parsed.fileType
+            : "application/octet-stream";
+        const expiresAt = options.mediaUpload?.expiresAt ?? MEDIA_UPLOAD_INIT_FIXTURE.expiresAt;
+        const session: FakeMediaUploadSession = {
+          id,
+          status: "pending",
+          fileName,
+          fileType,
+          fileSize,
+          partSize,
+          partCount,
+          expiresAt,
+          ...(typeof parsed.title === "string" && { title: parsed.title }),
+          ...(Array.isArray(parsed.collections) && {
+            collections: parsed.collections.map(String),
+          }),
+          parts: new Map(),
+        };
+        mediaUploads.set(id, session);
+        return Response.json({
+          id: session.id,
+          status: "pending",
+          fileName: session.fileName,
+          fileType: session.fileType,
+          fileSize: session.fileSize,
+          partSize: session.partSize,
+          partCount: session.partCount,
+          expiresAt: session.expiresAt,
+        });
+      }
+
+      if (request.method === "PUT" && url.pathname === "/object/media/upload/part") {
+        const id = url.searchParams.get("id");
+        const partNumberRaw = url.searchParams.get("partNumber");
+        const partNumber = partNumberRaw !== null ? Number(partNumberRaw) : Number.NaN;
+        if (id === null || id === "" || !Number.isInteger(partNumber) || partNumber < 1) {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing or invalid id or partNumber." },
+            { status: 400 },
+          );
+        }
+        if (!isBinary) {
+          return Response.json(
+            {
+              code: "cap_invalid_input",
+              message: "Expected Content-Type: application/octet-stream.",
+            },
+            { status: 400 },
+          );
+        }
+        const simulatedFailure = await matchMediaFailRule(partNumber);
+        if (simulatedFailure !== undefined) {
+          return simulatedFailure;
+        }
+        const session = mediaUploads.get(id);
+        if (session === undefined || session.status !== "pending") {
+          return Response.json(
+            { code: "cap_not_found", message: `Pending media upload ${id} not found.` },
+            { status: 404 },
+          );
+        }
+        if (partNumber > session.partCount) {
+          return Response.json(
+            {
+              code: "cap_invalid_input",
+              message: `partNumber ${partNumber} exceeds partCount ${session.partCount}.`,
+            },
+            { status: 400 },
+          );
+        }
+        const bytes = binaryBody ?? new Uint8Array();
+        session.parts.set(partNumber, bytes);
+        if (options.mediaUpload !== undefined && "partResponseOverride" in options.mediaUpload) {
+          return Response.json(options.mediaUpload.partResponseOverride);
+        }
+        return Response.json({ number: partNumber, size: bytes.byteLength });
+      }
+
+      if (request.method === "POST" && url.pathname === "/object/media/upload/complete") {
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(body) as Record<string, unknown>;
+        } catch {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Invalid JSON body." },
+            { status: 400 },
+          );
+        }
+        const id = typeof parsed.id === "string" ? parsed.id : "";
+        if (id === "") {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing required field: id." },
+            { status: 400 },
+          );
+        }
+        const simulatedFailure = await matchMediaFailRule("complete");
+        if (simulatedFailure !== undefined) {
+          return simulatedFailure;
+        }
+        const session = mediaUploads.get(id);
+        if (session === undefined || session.status !== "pending") {
+          return Response.json(
+            { code: "cap_not_found", message: `Pending media upload ${id} not found.` },
+            { status: 404 },
+          );
+        }
+        const chunks: Uint8Array[] = [];
+        let totalLength = 0;
+        for (let part = 1; part <= session.partCount; part++) {
+          const chunk = session.parts.get(part);
+          if (chunk === undefined) {
+            return Response.json(
+              { code: "cap_invalid_input", message: `Missing uploaded part ${part}.` },
+              { status: 400 },
+            );
+          }
+          chunks.push(chunk);
+          totalLength += chunk.byteLength;
+        }
+        const assembled = new Uint8Array(totalLength);
+        let offset = 0;
+        for (const chunk of chunks) {
+          assembled.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        session.assembledBytes = assembled;
+        session.status = "completed";
+        if (options.mediaUpload !== undefined && "completedObject" in options.mediaUpload) {
+          return Response.json(options.mediaUpload.completedObject);
+        }
+        return Response.json({
+          ...MEDIA_OBJECT_FIXTURE,
+          id: session.id,
+          collections: session.collections ?? [],
+          properties: {
+            ...MEDIA_OBJECT_FIXTURE.properties,
+            title: { type: "title", title: { value: session.title ?? session.fileName } },
+            media_MIMEType: { type: "text", text: { value: session.fileType } },
+            media_fileSize: { type: "number", number: { value: session.fileSize } },
+          },
+          files: [
+            {
+              url: "https://example.com/signed-download-url",
+              fileType: session.fileType,
+              expirationDate: "2026-07-08T20:30:00.000Z",
+            },
+          ],
+        });
+      }
+
+      if (request.method === "POST" && url.pathname === "/object/media/upload/abort") {
+        let parsed: Record<string, unknown>;
+        try {
+          parsed = JSON.parse(body) as Record<string, unknown>;
+        } catch {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Invalid JSON body." },
+            { status: 400 },
+          );
+        }
+        const id = typeof parsed.id === "string" ? parsed.id : "";
+        if (id === "") {
+          return Response.json(
+            { code: "cap_invalid_input", message: "Missing required field: id." },
+            { status: 400 },
+          );
+        }
+        const simulatedFailure = await matchMediaFailRule("abort");
+        if (simulatedFailure !== undefined) {
+          return simulatedFailure;
+        }
+        const session = mediaUploads.get(id);
+        if (session !== undefined) {
+          session.status = "aborted";
+        } else if (options.mediaUpload?.requireExistingSessionForAbort === true) {
+          return Response.json(
+            { code: "cap_not_found", message: `Pending media upload ${id} not found.` },
+            { status: 404 },
+          );
+        }
+        return new Response("", { status: 200 });
       }
 
       if (request.method === "GET" && url.pathname === "/object/markdown") {
@@ -278,6 +577,7 @@ export function startFakeCapacitiesServer(
     url: baseUrl,
     validToken,
     requests,
+    mediaUploads,
     stop() {
       server.stop(true);
     },

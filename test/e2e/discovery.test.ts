@@ -26,6 +26,10 @@ describe("schema and version commands (subprocess e2e)", () => {
         summary:
           "Append blocks or Markdown to objects and daily notes, update blocks, and delete blocks.",
       },
+      {
+        name: "media",
+        summary: "Upload local media files and manage pending multipart uploads.",
+      },
       { name: "object", summary: "Read, create, update, delete and capture Capacities objects." },
       {
         name: "object markdown",
@@ -50,6 +54,8 @@ describe("schema and version commands (subprocess e2e)", () => {
       "blocks update",
       "completion",
       "doctor",
+      "media abort",
+      "media upload",
       "object create",
       "object create-url",
       "object delete",
@@ -203,6 +209,50 @@ describe("schema and version commands (subprocess e2e)", () => {
     expect(deleteEntry.idempotent).toBeTrue();
     expect(deleteEntry.options.map((opt: { name: string }) => opt.name)).toEqual(["dryRun", "yes"]);
     expect(Object.keys(deleteEntry.inputSchema.properties)).toEqual(["objectId", "blockId"]);
+  });
+
+  test("capacities schema media <subcommand> exposes accurate effects, options, and schemas", async () => {
+    const uploadResult = await runCliSubprocess({ argv: ["schema", "media", "upload"] });
+    expect(uploadResult.exitCode).toBe(ExitCode.Success);
+    expect(uploadResult.stderr).toBe("");
+    const uploadEntry = JSON.parse(uploadResult.stdout);
+    expect(uploadEntry.name).toBe("media upload");
+    expect(uploadEntry.effect).toBe("write");
+    expect(uploadEntry.idempotent).toBeFalse();
+    expect(uploadEntry.options.map((opt: { name: string }) => opt.name)).toEqual([
+      "title",
+      "collection",
+      "fileType",
+      "fileName",
+      "resume",
+      "partSize",
+      "startPart",
+      "data",
+      "dryRun",
+    ]);
+    expect(Object.keys(uploadEntry.inputSchema.properties)).toEqual([
+      "file",
+      "fileName",
+      "fileType",
+      "title",
+      "collections",
+      "resume",
+      "partSize",
+      "startPart",
+    ]);
+    expect(uploadEntry.description).toContain("20 requests/min");
+    expect(uploadEntry.description).toContain("120 requests/min");
+
+    const abortResult = await runCliSubprocess({ argv: ["schema", "media", "abort"] });
+    expect(abortResult.exitCode).toBe(ExitCode.Success);
+    expect(abortResult.stderr).toBe("");
+    const abortEntry = JSON.parse(abortResult.stdout);
+    expect(abortEntry.name).toBe("media abort");
+    expect(abortEntry.effect).toBe("write");
+    expect(abortEntry.idempotent).toBeTrue();
+    expect(abortEntry.options.map((opt: { name: string }) => opt.name)).toEqual(["data", "dryRun"]);
+    expect(Object.keys(abortEntry.inputSchema.properties)).toEqual(["id"]);
+    expect(Object.keys(abortEntry.outputSchema.properties)).toEqual(["changed", "id", "aborted"]);
   });
 
   test("capacities schema <unknown> fails with exit code 2 and suggests closest commands", async () => {

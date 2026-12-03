@@ -2,9 +2,11 @@ import {
   getObjectResponseSchema,
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
+  initMediaUploadResponseSchema,
   listObjectsResponseSchema,
   objectMarkdownResponseSchema,
   searchObjectsResponseSchema,
+  uploadMediaPartResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
 
@@ -240,6 +242,43 @@ export const DELETED_BLOCK_OBJECT_FIXTURE: z.output<typeof getObjectResponseSche
   },
 };
 
+/** Documented example fixture for POST /object/media/upload. */
+export const MEDIA_UPLOAD_INIT_FIXTURE: z.output<typeof initMediaUploadResponseSchema> = {
+  id: "9f52b18c-6e24-4a51-9b30-2c4d6f8e1a05",
+  status: "pending",
+  fileName: "diagram.png",
+  fileType: "image/png",
+  fileSize: 7340032,
+  partSize: 5242880,
+  partCount: 2,
+  expiresAt: "2026-07-08T08:30:00.000Z",
+};
+
+/** Documented example fixture for PUT /object/media/upload/part. */
+export const MEDIA_UPLOAD_PART_FIXTURE: z.output<typeof uploadMediaPartResponseSchema> = {
+  number: 1,
+  size: 5242880,
+};
+
+/** Documented example fixture for POST /object/media/upload/complete. */
+export const MEDIA_OBJECT_FIXTURE: z.output<typeof getObjectResponseSchema> = {
+  id: MEDIA_UPLOAD_INIT_FIXTURE.id,
+  structureId: "MediaImage",
+  collections: [],
+  properties: {
+    title: { type: "title", title: { value: "Architecture diagram" } },
+    media_MIMEType: { type: "text", text: { value: "image/png" } },
+    media_fileSize: { type: "number", number: { value: 7340032 } },
+  },
+  files: [
+    {
+      url: "https://example.com/signed-download-url",
+      fileType: "image/png",
+      expirationDate: "2026-07-08T20:30:00.000Z",
+    },
+  ],
+};
+
 // Sanity check at module load time so fixtures never drift from the SDK schemas.
 getSpaceResponseSchema.parse(SPACE_FIXTURE);
 getSpaceStructuresResponseSchema.parse(SPACE_STRUCTURES_FIXTURE);
@@ -253,5 +292,8 @@ getObjectResponseSchema.parse(UPDATED_OBJECT_MARKDOWN_FIXTURE);
 getObjectResponseSchema.parse(APPENDED_BLOCKS_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(UPDATED_BLOCK_OBJECT_FIXTURE);
 getObjectResponseSchema.parse(DELETED_BLOCK_OBJECT_FIXTURE);
+initMediaUploadResponseSchema.parse(MEDIA_UPLOAD_INIT_FIXTURE);
+uploadMediaPartResponseSchema.parse(MEDIA_UPLOAD_PART_FIXTURE);
+getObjectResponseSchema.parse(MEDIA_OBJECT_FIXTURE);
 searchObjectsResponseSchema.parse(OBJECT_SEARCH_FIXTURE);
 listObjectsResponseSchema.parse(OBJECT_LIST_FIXTURE);

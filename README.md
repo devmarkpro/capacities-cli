@@ -15,6 +15,7 @@ Available commands in this release:
 - `capacities space structures` to list structures, property definitions and collections in the space.
 - `capacities object get | create | update | delete | create-url` to read, create, update, delete and capture Capacities objects.
 - `capacities blocks append | daily-note-append | update | delete` to append blocks or Markdown to objects and daily notes, update a block, and delete a block.
+- `capacities media upload | abort` to upload local files via chunked multipart upload (with resume support) and cancel pending upload sessions.
 - `capacities objects search` to search objects by title and semantic meaning.
 - `capacities objects structure | tag | collection | time` to list object summaries with cursor pagination or `--all` NDJSON streaming.
 - `capacities schema [command...]` to print a deterministic JSON manifest of every command, its schemas, exit codes and error codes.
