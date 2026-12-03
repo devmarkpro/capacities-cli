@@ -28,6 +28,7 @@ describe("shell completion generator", () => {
       // Registered groups, commands, auto-wired flags, global options, and enum values.
       expect(first).toContain("auth");
       expect(first).toContain("blocks");
+      expect(first).toContain("media");
       expect(first).toContain("space");
       expect(first).toContain("object");
       expect(first).toContain("objects");
@@ -138,6 +139,7 @@ describe("shell completion generator", () => {
           "blocks",
           "completion",
           "doctor",
+          "media",
           "object",
           "objects",
           "schema",
@@ -150,6 +152,7 @@ describe("shell completion generator", () => {
           "delete",
           "update",
         ]);
+        expect(probe('capacities media ""', 2)).toEqual(["abort", "upload"]);
         expect(probe('capacities space ""', 2)).toEqual(["get", "structures"]);
         expect(probe('capacities completion ""', 2)).toEqual(["bash", "fish", "powershell", "zsh"]);
         expect(probe('capacities objects time --mode ""', 4)).toEqual(["createdAt", "lastUpdated"]);
@@ -204,6 +207,7 @@ describe("shell completion generator", () => {
           "blocks",
           "completion",
           "doctor",
+          "media",
           "object",
           "objects",
           "schema",
@@ -216,6 +220,7 @@ describe("shell completion generator", () => {
           "delete",
           "update",
         ]);
+        expect(probeFish("capacities media ")).toEqual(["abort", "upload"]);
         expect(probeFish("capacities space ")).toEqual(["get", "structures"]);
         expect(probeFish("capacities completion ")).toEqual(["bash", "fish", "powershell", "zsh"]);
         expect(probeFish("capacities objects time --mode ")).toEqual(["createdAt", "lastUpdated"]);

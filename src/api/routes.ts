@@ -2,9 +2,11 @@ import {
   getObjectResponseSchema,
   getSpaceResponseSchema,
   getSpaceStructuresResponseSchema,
+  initMediaUploadResponseSchema,
   listObjectsResponseSchema,
   objectMarkdownResponseSchema,
   searchObjectsResponseSchema,
+  uploadMediaPartResponseSchema,
 } from "@capacities/api";
 import type { z } from "zod";
 
@@ -51,6 +53,26 @@ export const API_ROUTES = {
     method: "POST",
     path: "/object/url",
     responseSchema: getObjectResponseSchema,
+  },
+  mediaUploadInit: {
+    method: "POST",
+    path: "/object/media/upload",
+    responseSchema: initMediaUploadResponseSchema,
+  },
+  mediaUploadPart: {
+    method: "PUT",
+    path: "/object/media/upload/part",
+    responseSchema: uploadMediaPartResponseSchema,
+  },
+  mediaUploadComplete: {
+    method: "POST",
+    path: "/object/media/upload/complete",
+    responseSchema: getObjectResponseSchema,
+  },
+  mediaUploadAbort: {
+    method: "POST",
+    path: "/object/media/upload/abort",
+    responseSchema: undefined,
   },
   objectMarkdownGet: {
     method: "GET",

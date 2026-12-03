@@ -226,6 +226,207 @@ describe("CapacitiesHttpClient transport", () => {
     expect(interrupt.request.body).toEqual({ title: "Hello" });
     expect(interrupt.request.headers.Authorization).toBe("Bearer ***");
   });
+
+  test("sends binaryBody with application/octet-stream, query params, and standard headers", async () => {
+    let seenHeaders: Headers | undefined;
+    let seenUrl: URL | undefined;
+    let seenBytes: Uint8Array | undefined;
+    const payload = new Uint8Array([0, 1, 2, 127, 128, 254, 255]);
+
+    const server = startServer(async (request) => {
+      seenHeaders = request.headers;
+      seenUrl = new URL(request.url);
+      seenBytes = new Uint8Array(await request.arrayBuffer());
+      return Response.json({ number: 1, size: seenBytes.byteLength });
+    });
+
+    const client = new CapacitiesHttpClient({
+      token: "cap-api-testtoken",
+      version: "0.2.0",
+      timeoutMs: 5000,
+      baseUrl: server.url.toString(),
+      fetch,
+    });
+
+    const result = await client.request("PUT", "/object/media/upload/part", {
+      query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 1 },
+      binaryBody: payload,
+    });
+
+    expect(result).toEqual({ number: 1, size: 7 });
+    expect(seenUrl?.pathname).toBe("/object/media/upload/part");
+    expect(seenUrl?.searchParams.get("id")).toBe("7d2e7f8a-4c3b-4e1d-9f0a-123456789abc");
+    expect(seenUrl?.searchParams.get("partNumber")).toBe("1");
+    expect(seenHeaders?.get("content-type")).toBe("application/octet-stream");
+    expect(seenHeaders?.get("authorization")).toBe("Bearer cap-api-testtoken");
+    expect(seenHeaders?.get("user-agent")).toBe(buildUserAgent("0.2.0"));
+    expect(seenHeaders?.get("x-capacities-api-version")).toBe(PUBLIC_API_VERSION);
+    expect(seenBytes).toEqual(payload);
+  });
+
+  test("intercepts binaryBody requests in dry-run mode with safe metadata summary", async () => {
+    let calls = 0;
+    const payload = new Uint8Array([10, 20, 30, 40, 50]);
+    const client = new CapacitiesHttpClient({
+      version: "0.2.0",
+      timeoutMs: 2000,
+      baseUrl: "https://api.capacities.io",
+      dryRun: true,
+      fetch: async () => {
+        calls += 1;
+        return Response.json({ number: 1, size: 5 });
+      },
+    });
+
+    let caught: unknown;
+    try {
+      await client.request("PUT", "/object/media/upload/part", {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 2 },
+        binaryBody: payload,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(calls).toBe(0);
+    expect(caught).toBeInstanceOf(DryRunInterrupt);
+    const interrupt = caught as DryRunInterrupt;
+    expect(interrupt.request.method).toBe("PUT");
+    expect(interrupt.request.url).toBe(
+      "https://api.capacities.io/object/media/upload/part?id=7d2e7f8a-4c3b-4e1d-9f0a-123456789abc&partNumber=2",
+    );
+    expect(interrupt.request.query).toEqual({
+      id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc",
+      partNumber: "2",
+    });
+    expect(interrupt.request.headers["Content-Type"]).toBe("application/octet-stream");
+    expect(interrupt.request.headers.Authorization).toBe("Bearer ***");
+    expect(interrupt.request.body).toEqual({
+      contentType: "application/octet-stream",
+      byteLength: 5,
+    });
+  });
+
+  test("rejects passing both JSON body and binaryBody before sending a request", async () => {
+    let calls = 0;
+    const client = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 2000,
+      baseUrl: "https://api.capacities.io",
+      fetch: async () => {
+        calls += 1;
+        return Response.json({});
+      },
+    });
+
+    const error = await captureError(() =>
+      client.request("PUT", "/object/media/upload/part", {
+        body: { a: 1 },
+        binaryBody: new Uint8Array([1, 2]),
+      }),
+    );
+
+    expect(calls).toBe(0);
+    expect(error.code).toBe("internal_error");
+    expect(error.exitCode).toBe(ExitCode.General);
+  });
+
+  test("maps HTTP 429 and timeout errors on binaryBody requests without retrying", async () => {
+    let requestCount = 0;
+    const rateLimitServer = startServer(() => {
+      requestCount += 1;
+      return Response.json(
+        { code: "cap_rate_limit_exceeded", message: "Part rate limit reached" },
+        { status: 429, headers: { RateLimit: "limit=120, remaining=0, reset=19" } },
+      );
+    });
+
+    const client = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 2000,
+      baseUrl: rateLimitServer.url.toString(),
+      fetch,
+    });
+
+    const rateError = await captureError(() =>
+      client.request("PUT", "/object/media/upload/part", {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 1 },
+        binaryBody: new Uint8Array([1, 2, 3]),
+      }),
+    );
+
+    expect(requestCount).toBe(1);
+    expect(rateError.code).toBe("rate_limited");
+    expect(rateError.exitCode).toBe(ExitCode.RateLimited);
+    expect(rateError.retryable).toBeTrue();
+    expect(rateError.details?.retryAfterSeconds).toBe(19);
+
+    let timeoutFetchAttempts = 0;
+    const timeoutFetch: NonNullable<
+      ConstructorParameters<typeof CapacitiesHttpClient>[0]["fetch"]
+    > = (_input, init) => {
+      timeoutFetchAttempts += 1;
+      return new Promise((_resolve, reject) => {
+        const signal = init?.signal;
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    };
+
+    const timeoutClient = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 50,
+      baseUrl: "https://api.capacities.io",
+      fetch: timeoutFetch,
+    });
+
+    const timeoutError = await captureError(() =>
+      timeoutClient.request("PUT", "/object/media/upload/part", {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 1 },
+        binaryBody: new Uint8Array([1, 2, 3]),
+      }),
+    );
+
+    expect(timeoutFetchAttempts).toBe(1);
+    expect(timeoutError.code).toBe("timeout");
+    expect(timeoutError.exitCode).toBe(ExitCode.Network);
+    expect(timeoutError.retryable).toBeTrue();
+
+    let redirectedTargetHits = 0;
+    const redirectTarget = startServer(() => {
+      redirectedTargetHits += 1;
+      return Response.json({ number: 1, size: 3 });
+    });
+    const redirectOrigin = startServer(
+      () =>
+        new Response(null, {
+          status: 307,
+          headers: { Location: `${redirectTarget.url.toString()}redirected` },
+        }),
+    );
+    const redirectClient = new CapacitiesHttpClient({
+      token: "cap-api-test",
+      version: "0.1.0",
+      timeoutMs: 2000,
+      baseUrl: redirectOrigin.url.toString(),
+      fetch,
+    });
+    const redirectError = await captureError(() =>
+      redirectClient.request("PUT", "/object/media/upload/part", {
+        query: { id: "7d2e7f8a-4c3b-4e1d-9f0a-123456789abc", partNumber: 1 },
+        binaryBody: new Uint8Array([1, 2, 3]),
+      }),
+    );
+    expect(redirectedTargetHits).toBe(0);
+    expect(redirectError.code).toBe("network_error");
+    expect(redirectError.exitCode).toBe(ExitCode.Network);
+  });
 });
 
 describe("API error mapping and rate-limit parsing", () => {
