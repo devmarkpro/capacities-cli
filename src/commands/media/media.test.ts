@@ -33,7 +33,10 @@ async function makeTempDir(): Promise<string> {
   return dir;
 }
 
-function createInProcessRuntime(env: Record<string, string | undefined> = {}) {
+function createInProcessRuntime(
+  env: Record<string, string | undefined> = {},
+  customFetch: Runtime["fetch"] = fetch,
+) {
   const stdoutChunks: string[] = [];
   const stderrChunks: string[] = [];
   const runtime: Runtime = {
@@ -46,7 +49,7 @@ function createInProcessRuntime(env: Record<string, string | undefined> = {}) {
       readSecret: async () => "",
       readLine: async () => "",
     },
-    fetch,
+    fetch: customFetch,
     tokenStore: new MemoryTokenStore(),
     readFile: async (path) => Bun.file(path).text(),
   };
@@ -133,6 +136,41 @@ describe("buildMediaUploadResumeArgv", () => {
       "2",
       "--",
       "-weird-file.png",
+    ]);
+  });
+
+  test("distinguishes -- passed as an option value from the real argument delimiter", () => {
+    const result = buildMediaUploadResumeArgv(
+      [
+        "media",
+        "upload",
+        "./asset.bin",
+        "--title",
+        "--",
+        "--file-name",
+        "named.bin",
+        "--fields",
+        "id,changed",
+      ],
+      {
+        uploadId: UPLOAD_ID,
+        partSize: 10,
+        startPart: 2,
+      },
+    );
+
+    expect(result).toEqual([
+      "media",
+      "upload",
+      "./asset.bin",
+      "--fields",
+      "id,changed",
+      "--resume",
+      UPLOAD_ID,
+      "--part-size",
+      "10",
+      "--start-part",
+      "2",
     ]);
   });
 });
@@ -433,27 +471,32 @@ describe("media commands (in-process)", () => {
     );
     expect(JSON.parse(run3.stdout()).changed).toBeTrue();
 
-    // Mid-upload timeout -> exit 7, retryable: true, no abort
-    const timeoutServer = startServer({
-      mediaUpload: {
-        partSize: 10,
-        failRules: [
-          { on: 2, status: 503, code: "cap_service_unavailable", delayMs: 250, times: 1 },
-        ],
+    // Mid-upload timeout on part 2 only (via injected fetch so init and part 1 cannot flake)
+    const timeoutServer = startServer({ mediaUpload: { partSize: 10 } });
+    const part2TimeoutFetch: Runtime["fetch"] = async (input, init) => {
+      const requestUrl =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (requestUrl.includes("/object/media/upload/part") && requestUrl.includes("partNumber=2")) {
+        const timeoutErr = new Error("Simulated part 2 timeout");
+        timeoutErr.name = "TimeoutError";
+        throw timeoutErr;
+      }
+      return fetch(input, init);
+    };
+    const timeoutCtx = createInProcessRuntime(
+      {
+        CAPACITIES_API_URL: timeoutServer.url,
+        CAPACITIES_API_TOKEN: timeoutServer.validToken,
       },
-    });
-    const timeoutCtx = createInProcessRuntime({
-      CAPACITIES_API_URL: timeoutServer.url,
-      CAPACITIES_API_TOKEN: timeoutServer.validToken,
-    });
-    expect(
-      await runCli(["media", "upload", filePath, "--timeout", "0.08"], timeoutCtx.runtime),
-    ).toBe(ExitCode.Network);
+      part2TimeoutFetch,
+    );
+    expect(await runCli(["media", "upload", filePath], timeoutCtx.runtime)).toBe(ExitCode.Network);
     const timeoutErr = JSON.parse(timeoutCtx.stderr()).error;
     expect(timeoutErr.code).toBe("timeout");
     expect(timeoutErr.retryable).toBeTrue();
     expect(timeoutErr.details.uploadId).toBe(UPLOAD_ID);
     expect(timeoutErr.details.nextPartNumber).toBe(2);
+    expect(timeoutServer.mediaUploads.get(UPLOAD_ID)?.parts.has(1)).toBeTrue();
     expect(
       timeoutServer.requests.some((r) => r.pathname === "/object/media/upload/abort"),
     ).toBeFalse();
@@ -522,7 +565,7 @@ describe("media commands (in-process)", () => {
       resumeBadPartServer.requests.some((r) => r.pathname === "/object/media/upload/abort"),
     ).toBeFalse();
 
-    // Malformed init response (partCount mismatch and fileSize mismatch) fails closed and aborts
+    // Malformed init response fails closed and preserves recovery when abort fails
     const badInitServer = startServer({
       mediaUpload: {
         initResponseOverride: {
@@ -531,6 +574,7 @@ describe("media commands (in-process)", () => {
           partSize: 10,
           partCount: 2,
         },
+        failRules: [{ on: "abort", status: 500, code: "cap_server_error" }],
       },
     });
     const badInitCtx = createInProcessRuntime({
@@ -538,7 +582,20 @@ describe("media commands (in-process)", () => {
       CAPACITIES_API_TOKEN: badInitServer.validToken,
     });
     expect(await runCli(["media", "upload", filePath], badInitCtx.runtime)).toBe(ExitCode.General);
-    expect(JSON.parse(badInitCtx.stderr()).error.code).toBe("api_error");
+    const badInitLines = badInitCtx
+      .stderr()
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(badInitLines[0].warning.code).toBe("media_upload_abort_failed");
+    expect(badInitLines[1].error.code).toBe("api_error");
+    expect(badInitLines[1].error.details.uploadId).toBe(UPLOAD_ID);
+    expect(badInitLines[1].error.details.aborted).toBeFalse();
+    expect(
+      badInitLines[1].error.nextSteps.some((step: { command: string }) =>
+        step.command.includes(`media abort ${UPLOAD_ID}`),
+      ),
+    ).toBeTrue();
 
     // Part response { number, size } mismatch fails closed and auto-aborts on fresh upload
     const badPartServer = startServer({

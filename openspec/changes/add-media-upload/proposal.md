@@ -1,6 +1,6 @@
 # Proposal
 
-Issue #10 (`feat(media): add multipart media upload workflow for local files`).
+[Issue #10](https://github.com/devmarkpro/capacities-cli/issues/10) (`feat(media): add multipart media upload workflow for local files`).
 
 ## Why
 

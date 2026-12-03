@@ -103,13 +103,16 @@ const STRIP_ON_RESUME_FLAGS = new Set([
   "--data",
 ]);
 
+const GLOBAL_VALUE_FLAGS = new Set(["-o", "--output", "--fields", "--timeout"]);
+
 function hasFlag(raw: RawCommandInput, key: string): boolean {
   return Object.hasOwn(raw.flags, key) && raw.flags[key] !== undefined;
 }
 
 /**
  * Builds a clean resume argv by removing prior resume flags and init-only metadata flags/data
- * while preserving global options and positional arguments (including anything after `--`).
+ * while preserving global options and positional arguments (including anything after a real `--`
+ * argument delimiter, without confusing `--` passed as an option value).
  */
 export function buildMediaUploadResumeArgv(
   argv: readonly string[],
@@ -119,14 +122,16 @@ export function buildMediaUploadResumeArgv(
     readonly startPart: number;
   },
 ): string[] {
-  const separatorIndex = argv.indexOf("--");
-  const optionRegion = separatorIndex === -1 ? argv : argv.slice(0, separatorIndex);
-  const tail = separatorIndex === -1 ? [] : argv.slice(separatorIndex);
-
   const cleaned: string[] = [];
-  for (let index = 0; index < optionRegion.length; index++) {
-    const token = optionRegion[index];
+  let tail: readonly string[] = [];
+
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index];
     if (token === undefined) continue;
+    if (token === "--") {
+      tail = argv.slice(index);
+      break;
+    }
     if (STRIP_ON_RESUME_FLAGS.has(token)) {
       index += 1;
       continue;
@@ -136,6 +141,13 @@ export function buildMediaUploadResumeArgv(
       continue;
     }
     cleaned.push(token);
+    if (GLOBAL_VALUE_FLAGS.has(token) && index + 1 < argv.length) {
+      const value = argv[index + 1];
+      if (value !== undefined) {
+        cleaned.push(value);
+      }
+      index += 1;
+    }
   }
 
   return [
@@ -682,19 +694,34 @@ export const mediaUploadCommand = defineCommand({
         parsedInit.data.fileSize !== fileSize ||
         parsedInit.data.partCount !== Math.ceil(fileSize / parsedInit.data.partSize)
       ) {
-        if (
+        const initUploadId =
           isPlainRecord(initRaw) &&
           typeof initRaw.id === "string" &&
           z.uuid().safeParse(initRaw.id).success
-        ) {
-          await attemptCleanupAbort(client, initRaw.id, context);
+            ? initRaw.id
+            : undefined;
+        let aborted: boolean | undefined;
+        if (initUploadId !== undefined) {
+          aborted = await attemptCleanupAbort(client, initUploadId, context);
         }
         throw new CliError(
           "api_error",
           "Capacities API returned an invalid media upload initialization response.",
           {
             hint: "Verify CAPACITIES_API_URL points to the Capacities API and retry.",
-            details: { fileSize },
+            details: {
+              fileSize,
+              ...(initUploadId !== undefined && { uploadId: initUploadId, aborted }),
+            },
+            ...(initUploadId !== undefined &&
+              aborted === false && {
+                nextSteps: [
+                  {
+                    command: formatShellCommand(CLI_NAME, ["media", "abort", initUploadId]),
+                    description: "Manually abort the orphaned media upload session.",
+                  },
+                ],
+              }),
           },
         );
       }

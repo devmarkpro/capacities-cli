@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { listObjectsResponseSchema, searchObjectsResponseSchema } from "@capacities/api";
 import type { z } from "zod";
 import {
@@ -263,9 +264,6 @@ export function startFakeCapacitiesServer(
       }
 
       if (request.method === "POST" && url.pathname === "/object/media/upload") {
-        if (options.mediaUpload !== undefined && "initResponseOverride" in options.mediaUpload) {
-          return Response.json(options.mediaUpload.initResponseOverride);
-        }
         let parsed: Record<string, unknown>;
         try {
           parsed = JSON.parse(body) as Record<string, unknown>;
@@ -286,7 +284,9 @@ export function startFakeCapacitiesServer(
             { status: 400 },
           );
         }
-        const id = options.mediaUpload?.uploadId ?? MEDIA_UPLOAD_INIT_FIXTURE.id;
+        const id =
+          options.mediaUpload?.uploadId ??
+          (mediaUploads.size === 0 ? MEDIA_UPLOAD_INIT_FIXTURE.id : randomUUID());
         const partSize = options.mediaUpload?.partSize ?? MEDIA_UPLOAD_INIT_FIXTURE.partSize;
         const partCount = Math.ceil(fileSize / partSize);
         const fileType =
@@ -294,8 +294,19 @@ export function startFakeCapacitiesServer(
             ? parsed.fileType
             : "application/octet-stream";
         const expiresAt = options.mediaUpload?.expiresAt ?? MEDIA_UPLOAD_INIT_FIXTURE.expiresAt;
+        const override =
+          options.mediaUpload !== undefined && "initResponseOverride" in options.mediaUpload
+            ? options.mediaUpload.initResponseOverride
+            : undefined;
+        const sessionId =
+          override !== undefined &&
+          typeof override === "object" &&
+          override !== null &&
+          typeof (override as { id?: unknown }).id === "string"
+            ? (override as { id: string }).id
+            : id;
         const session: FakeMediaUploadSession = {
-          id,
+          id: sessionId,
           status: "pending",
           fileName,
           fileType,
@@ -309,7 +320,10 @@ export function startFakeCapacitiesServer(
           }),
           parts: new Map(),
         };
-        mediaUploads.set(id, session);
+        mediaUploads.set(session.id, session);
+        if (override !== undefined) {
+          return Response.json(override);
+        }
         return Response.json({
           id: session.id,
           status: "pending",
@@ -362,6 +376,19 @@ export function startFakeCapacitiesServer(
           );
         }
         const bytes = binaryBody ?? new Uint8Array();
+        const expectedSize = Math.min(
+          session.partSize,
+          session.fileSize - (partNumber - 1) * session.partSize,
+        );
+        if (bytes.byteLength !== expectedSize) {
+          return Response.json(
+            {
+              code: "cap_invalid_input",
+              message: `Part ${partNumber} expected ${expectedSize} bytes, received ${bytes.byteLength}.`,
+            },
+            { status: 400 },
+          );
+        }
         session.parts.set(partNumber, bytes);
         if (options.mediaUpload !== undefined && "partResponseOverride" in options.mediaUpload) {
           return Response.json(options.mediaUpload.partResponseOverride);
@@ -464,6 +491,12 @@ export function startFakeCapacitiesServer(
         }
         const session = mediaUploads.get(id);
         if (session !== undefined) {
+          if (session.status !== "pending") {
+            return Response.json(
+              { code: "cap_not_found", message: `Pending media upload ${id} not found.` },
+              { status: 404 },
+            );
+          }
           session.status = "aborted";
         } else if (options.mediaUpload?.requireExistingSessionForAbort === true) {
           return Response.json(

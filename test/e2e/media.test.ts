@@ -545,6 +545,7 @@ describe("media upload (subprocess e2e)", () => {
   test("fails closed with api_error and aborts when init returns inconsistent part geometry", async () => {
     const server = startServer({
       mediaUpload: {
+        requireExistingSessionForAbort: true,
         initResponseOverride: {
           ...MEDIA_UPLOAD_INIT_FIXTURE,
           fileSize: 25,
@@ -564,11 +565,15 @@ describe("media upload (subprocess e2e)", () => {
 
     expect(result.exitCode).toBe(ExitCode.General);
     expect(result.stdout).toBe("");
-    expect(JSON.parse(result.stderr).error.code).toBe("api_error");
+    const err = JSON.parse(result.stderr).error;
+    expect(err.code).toBe("api_error");
+    expect(err.details.uploadId).toBe(UPLOAD_ID);
+    expect(err.details.aborted).toBeTrue();
     expect(server.requests.map((r) => `${r.method} ${r.pathname}`)).toEqual([
       "POST /object/media/upload",
       "POST /object/media/upload/abort",
     ]);
+    expect(server.mediaUploads.get(UPLOAD_ID)?.status).toBe("aborted");
   });
 
   test("leaves upload resumable on mid-upload timeout and does not auto-abort non-retryable --resume errors", async () => {
@@ -764,12 +769,13 @@ describe("media upload (subprocess e2e)", () => {
       env,
     });
     expect(fields.exitCode).toBe(ExitCode.Success);
-    expect(JSON.parse(fields.stdout)).toEqual({
-      changed: true,
-      id: UPLOAD_ID,
-      structureId: "MediaImage",
-    });
+    const fieldsData = JSON.parse(fields.stdout);
+    expect(Object.keys(fieldsData).sort()).toEqual(["changed", "id", "structureId"]);
+    expect(fieldsData.changed).toBeTrue();
+    expect(fieldsData.structureId).toBe("MediaImage");
+    expect(server.mediaUploads.get(fieldsData.id)?.status).toBe("completed");
 
+    const requestsBeforeBadField = server.requests.length;
     const badField = await runCliSubprocess({
       argv: ["media", "upload", filePath, "--fields", "nope"],
       env,
@@ -777,35 +783,55 @@ describe("media upload (subprocess e2e)", () => {
     expect(badField.exitCode).toBe(ExitCode.Usage);
     expect(badField.stdout).toBe("");
     expect(JSON.parse(badField.stderr).error.code).toBe("usage_error");
+    expect(server.requests).toHaveLength(requestsBeforeBadField);
   });
 });
 
 describe("media abort (subprocess e2e)", () => {
   test("aborts a pending upload with positional ID or --data and handles empty 200 OK cleanly", async () => {
-    const server = startServer();
+    const server = startServer({ mediaUpload: { requireExistingSessionForAbort: true } });
     const env = { CAPACITIES_API_URL: server.url, CAPACITIES_API_TOKEN: server.validToken };
 
-    const positional = await runCliSubprocess({ argv: ["media", "abort", UPLOAD_ID], env });
+    const initPendingSession = async (fileName: string): Promise<string> => {
+      const response = await fetch(`${server.url}/object/media/upload`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${server.validToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ fileName, fileSize: 10, fileType: "image/png" }),
+      });
+      expect(response.status).toBe(200);
+      const created = (await response.json()) as { id: string };
+      expect(server.mediaUploads.get(created.id)?.status).toBe("pending");
+      return created.id;
+    };
+
+    const firstId = await initPendingSession("first.png");
+    const positional = await runCliSubprocess({ argv: ["media", "abort", firstId], env });
     expect(positional.exitCode).toBe(ExitCode.Success);
     expect(positional.stderr).toBe("");
     expect(JSON.parse(positional.stdout)).toEqual({
       changed: true,
-      id: UPLOAD_ID,
+      id: firstId,
       aborted: true,
     });
-    expect(JSON.parse(server.requests[0]?.body ?? "{}")).toEqual({ id: UPLOAD_ID });
+    expect(server.mediaUploads.get(firstId)?.status).toBe("aborted");
 
+    const secondId = await initPendingSession("second.png");
+    expect(secondId).not.toBe(firstId);
     const viaData = await runCliSubprocess({
-      argv: ["media", "abort", "--data", JSON.stringify({ id: UPLOAD_ID })],
+      argv: ["media", "abort", "--data", JSON.stringify({ id: secondId })],
       env,
     });
     expect(viaData.exitCode).toBe(ExitCode.Success);
     expect(viaData.stderr).toBe("");
     expect(JSON.parse(viaData.stdout)).toEqual({
       changed: true,
-      id: UPLOAD_ID,
+      id: secondId,
       aborted: true,
     });
+    expect(server.mediaUploads.get(secondId)?.status).toBe("aborted");
   });
 
   test("rejects conflicting id, unsafe/invalid UUIDs, and supports offline --dry-run, --pretty, and --fields", async () => {
