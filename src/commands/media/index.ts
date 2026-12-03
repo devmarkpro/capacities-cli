@@ -560,7 +560,7 @@ export const mediaUploadCommand = defineCommand({
   path: ["media", "upload"],
   summary: "Upload a local file to Capacities via multipart media upload.",
   description:
-    "Use this command to upload a local image, PDF, audio, video, or other file via POST /object/media/upload, chunked binary PUT /object/media/upload/part requests, and POST /object/media/upload/complete. Follows server-provided partSize and partCount and reads parts lazily. Rate limits: 20 requests/min for init, complete, and abort; 120 requests/min for parts. Non-retryable fresh-upload failures auto-abort; retryable failures (429, 5xx, timeout, network) leave the session active so you can resume with --resume, --part-size, and --start-part.",
+    "Use this command to upload a local image, PDF, audio, video, or other file via POST /object/media/upload, chunked binary PUT /object/media/upload/part requests, and POST /object/media/upload/complete. Follows server-provided partSize and partCount and reads parts lazily; callers must keep the file unchanged until upload completes (same-size in-place edits are not detected and can produce a mixed-version object). Rate limits: 20 requests/min for init, complete, and abort; 120 requests/min for parts. Non-retryable fresh-upload failures auto-abort; retryable failures (429, 5xx, timeout, network) leave the session active so you can resume with --resume, --part-size, and --start-part.",
   effect: "write",
   idempotent: false,
   acceptsData: true,

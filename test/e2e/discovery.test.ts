@@ -242,6 +242,7 @@ describe("schema and version commands (subprocess e2e)", () => {
     ]);
     expect(uploadEntry.description).toContain("20 requests/min");
     expect(uploadEntry.description).toContain("120 requests/min");
+    expect(uploadEntry.description).toContain("keep the file unchanged until upload completes");
 
     const abortResult = await runCliSubprocess({ argv: ["schema", "media", "abort"] });
     expect(abortResult.exitCode).toBe(ExitCode.Success);

@@ -149,7 +149,7 @@ It SHALL be a `write`, idempotent command (requiring no `--yes` confirmation) ac
 - **AND** HTTP 404 maps to `not_found` (exit code 4), HTTP 401 maps to `not_authenticated` (exit code 3) without leaking the token, and HTTP 429 maps to `rate_limited` (exit code 5) without retrying
 
 ### Requirement: Media command discovery and schema manifest
-`capacities schema` and `capacities --help` SHALL include the `media` group with `media upload` (`effect: "write"`, `idempotent: false`) and `media abort` (`effect: "write"`, `idempotent: true`), including their input and output JSON Schemas, rate-limit notes (20 requests/minute for init, complete, and abort; 120 requests/minute for parts), and runnable examples.
+`capacities schema` and `capacities --help` SHALL include the `media` group with `media upload` (`effect: "write"`, `idempotent: false`) and `media abort` (`effect: "write"`, `idempotent: true`), including their input and output JSON Schemas, rate-limit notes (20 requests/minute for init, complete, and abort; 120 requests/minute for parts), a note that callers must keep `<file>` unchanged until upload completes (same-size in-place edits are not detected), and runnable examples.
 
 #### Scenario: Schema manifest exposes media commands accurately
 - **WHEN** `capacities schema`, `capacities schema media upload`, and `capacities schema media abort` run offline with no token
