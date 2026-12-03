@@ -197,13 +197,17 @@ setTimeout(() => process.exit(1), 15000);
         expect(JSON.parse(res.stderr.trim()).error.code).toBe("unsupported_platform");
       }
       // Also runs cleanly under Bun directly (Node/Bun-agnostic CJS).
-      const bunChild = Bun.spawn([process.execPath, fixture.launcherPath, "version"], {
-        cwd: fixture.dir,
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-        timeout: 10_000,
-      });
+      // Pass --no-install so Bun does not auto-install the published platform package from npm.
+      const bunChild = Bun.spawn(
+        [process.execPath, "--no-install", fixture.launcherPath, "version"],
+        {
+          cwd: fixture.dir,
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+          timeout: 10_000,
+        },
+      );
       const [bunOut, bunErr, bunCode] = await Promise.all([
         new Response(bunChild.stdout).text(),
         new Response(bunChild.stderr).text(),
