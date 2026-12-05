@@ -31,6 +31,11 @@ To pipe a token into `auth login` non-interactively:
 
 ```bash
 printf '%s\n' "$TOKEN" | capacities auth login --json
+```
+
+To remove the stored token from the OS keychain:
+
+```bash
 capacities auth logout --json
 ```
 
