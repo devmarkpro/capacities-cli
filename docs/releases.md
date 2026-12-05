@@ -1,11 +1,40 @@
 # Releases
 
-`capacities-cli` is a community project, not affiliated with, endorsed by, or maintained by Capacities.
-Releases provide standalone executables without a separate Bun installation.
+`capacities-cli` is a community project and is not affiliated with, endorsed by, or maintained by Capacities.
+Releases ship standalone executables that run without a separate Bun installation.
 
-## Download and verify
+## Install with npm
 
-Choose a version from [GitHub Releases](https://github.com/devmarkpro/capacities-cli/releases) and download its `checksums.txt` and the matching binary:
+Install `@devmarkpro/capacities-cli` from the public npm registry (`https://registry.npmjs.org/`).
+You do not need Bun installed, because npm downloads the matching native binary through `optionalDependencies`.
+
+```bash
+# Latest stable release
+npm install -g @devmarkpro/capacities-cli
+capacities --version
+
+# Prerelease from the next dist-tag
+npm install -g @devmarkpro/capacities-cli@next
+
+# Run without installing globally
+npx @devmarkpro/capacities-cli --version
+bunx @devmarkpro/capacities-cli --version
+
+# Uninstall
+npm uninstall -g @devmarkpro/capacities-cli
+```
+
+Supported npm targets are macOS ARM64 and x64, Linux x64 and ARM64 (glibc only, not Alpine/musl), and Windows x64.
+Keep optional dependencies enabled and do not pass `--no-optional` or `--omit=optional`.
+Global installs through `npm`, `npx`, and `pnpm` require Node.js 18 or newer for the small launcher script, while `bunx` also works without Node.js.
+On macOS and Linux machines without Node.js on `PATH`, `bun add -g @devmarkpro/capacities-cli` is not supported because the launcher uses `#!/usr/bin/env node`. Use `bunx` or a standalone binary from GitHub Releases instead.
+
+Because `npm` and `bun` fetch tarballs directly over HTTP, they do not attach macOS `com.apple.quarantine` or Windows Mark-of-the-Web flags, so browser Gatekeeper and SmartScreen warnings usually do not appear.
+The embedded executables are still unsigned, so corporate MDM, EDR, or Windows Defender heuristics can still inspect or block them.
+
+## Download and verify standalone binaries
+
+Pick a version from [GitHub Releases](https://github.com/devmarkpro/capacities-cli/releases) and download its `checksums.txt` alongside the matching binary:
 
 - Apple Silicon: `capacities-<tag>-darwin-arm64`
 - Intel Mac: `capacities-<tag>-darwin-x64`
@@ -15,14 +44,14 @@ Choose a version from [GitHub Releases](https://github.com/devmarkpro/capacities
 
 Linux builds target glibc, not Alpine/musl.
 x64 Linux and Windows builds use Bun's baseline CPU target.
-The tag includes `v`, for example `v0.1.0-rc.1`.
-Release candidates appear under prereleases and do not replace the latest stable version.
+Tags include the leading `v`, for example `v0.1.0-rc.1`.
+Release candidates are published as prereleases and do not replace the latest stable version.
 
-Verify the SHA-256 digest against the matching line in `checksums.txt` before execution.
-For example, after downloading a macOS ARM64 release:
+Verify the SHA-256 digest against the matching line in `checksums.txt` before running the binary.
+For example, on macOS ARM64:
 
 ```bash
-TAG=v0.1.0-rc.1 # Replace with the version you downloaded.
+TAG=v0.1.0 # Replace with the version you downloaded.
 shasum -a 256 "capacities-$TAG-darwin-arm64"
 gh attestation verify "capacities-$TAG-darwin-arm64" \
   --repo devmarkpro/capacities-cli \
@@ -33,21 +62,21 @@ mv "capacities-$TAG-darwin-arm64" capacities
 ./capacities --version
 ```
 
-On Linux, use `sha256sum` and the appropriate Linux filename instead of `shasum` and the macOS filename.
+On Linux, use `sha256sum` and the matching Linux filename.
 On Windows PowerShell:
 
 ```powershell
-$tag = 'v0.1.0-rc.1' # Replace with the version you downloaded.
+$tag = 'v0.1.0' # Replace with the version you downloaded.
 Get-FileHash ".\capacities-$tag-windows-x64.exe" -Algorithm SHA256
 gh attestation verify ".\capacities-$tag-windows-x64.exe" --repo devmarkpro/capacities-cli --signer-workflow devmarkpro/capacities-cli/.github/workflows/release.yml --source-ref "refs/tags/$tag"
 Rename-Item ".\capacities-$tag-windows-x64.exe" capacities.exe
 .\capacities.exe --version
 ```
 
-Compare the printed hash with `checksums.txt` and require successful attestation verification before continuing to the rename and execution steps.
-GitHub CLI authentication may be needed for attestation retrieval.
-Checksums establish byte integrity; attestations establish which repository workflow produced those bytes.
-Neither establishes that the program is safe or has an OS-trusted publisher identity.
+Compare the printed hash with `checksums.txt` and make sure attestation verification succeeds before renaming or running the binary.
+GitHub CLI authentication may be needed to fetch attestations.
+Checksums prove byte integrity, and attestations prove which repository workflow produced those bytes.
+Neither establishes that the program is safe or carries an OS-trusted publisher identity.
 
 ### macOS and Windows signing
 
@@ -60,42 +89,42 @@ Do not disable Gatekeeper globally.
 Windows binaries are not Authenticode signed, so SmartScreen may warn about an unknown publisher or an unrecognized app.
 Verify the download before deciding whether to approve that executable, or build from source.
 Do not disable SmartScreen globally.
-Signing is deferred until the project has a managed signing identity and credentials.
-
-For npm installs (`@devmarkpro/capacities-cli`), `npm` and `bun` do not attach macOS `com.apple.quarantine` or Windows Mark-of-the-Web metadata, so browser Gatekeeper and SmartScreen warnings normally do not appear.
-Corporate MDM, EDR, or Windows Defender heuristics can still inspect or block unsigned executables.
+Code signing is deferred until the project has a managed signing identity and credentials.
 
 ## Maintainer release flow
 
-The Git tag is the version source of truth for published binaries and npm packages.
-Use a complete SemVer tag with a `v` prefix and optional prerelease identifier: `v0.1.0` or `v0.1.0-rc.1`.
+The Git tag is the version source of truth for both published binaries and npm packages.
+Use a complete SemVer tag with a `v` prefix and optional prerelease identifier, such as `v0.1.0` or `v0.1.0-rc.1`.
 Malformed tags, `v0.0.0`, and SemVer build metadata (`+...`) fail validation because npm strips build metadata on publish and both channels must share one exact version string.
-The private root `package.json` stays at `0.0.0` with `"private": true` as a development fallback so raw TypeScript source cannot be published accidentally.
-Release builds inject the tag version at compile time, so runtime environment variables and local package files cannot change it.
+The root `package.json` stays at `0.0.0` with `"private": true` as a development fallback so raw TypeScript source cannot be published by accident.
+Release builds inject the tag version at compile time, so runtime environment variables and nearby package files cannot override it.
 
 1. Merge reviewed changes into `main` and wait for CI.
-2. Review the changes since the previous release and choose the appropriate SemVer bump.
-3. Complete the manual macOS keychain and live API checks recommended in [issue #3](https://github.com/devmarkpro/capacities-cli/issues/3) before the first public release.
+2. Review the changes since the previous release and pick the right SemVer bump.
+3. Make sure the manual macOS keychain and live API checks from [issue #3](https://github.com/devmarkpro/capacities-cli/issues/3) are completed before the first public release.
 4. On the reviewed commit, create and push an annotated tag:
 
 ```bash
-git tag -a v0.1.0-rc.1 -m 'Release v0.1.0-rc.1'
-git push origin v0.1.0-rc.1
+git tag -a v0.1.0 -m 'Release v0.1.0'
+git push origin v0.1.0
 ```
 
-The workflow runs repository checks, builds and tests all five native targets, checksums the exact binary set, creates GitHub provenance attestations, and stages, packs, lints (`publint`), and install-smoke-tests all six npm tarballs across Linux, macOS, and Windows.
-It then generates notes through GitHub's release-notes API, attaches the same text as `CHANGELOG.md`, and publishes a GitHub Release containing all assets.
-GitHub selects the previous release boundary for generated notes.
-Keep merged PR titles descriptive and Conventional Commits compliant.
-Never hand-edit `CHANGELOG.md`; it is a generated release asset, not a maintained source file.
-The workflow does not write commits or choose the next version.
+The workflow runs repository checks, builds and tests all five native targets, checksums the exact binary set, and creates GitHub provenance attestations.
+It also stages, packs, lints (`publint`), and install-smoke-tests all six npm tarballs across Linux, macOS, and Windows.
+It then generates release notes through GitHub's release-notes API, attaches the same text as `CHANGELOG.md`, and publishes a GitHub Release with all assets.
+GitHub selects the previous release boundary for generated notes, so keep merged PR titles descriptive and Conventional Commits compliant.
+Never edit `CHANGELOG.md` by hand, since it is a generated release asset and not a maintained source file.
+The workflow never writes commits or chooses the next version.
 
-Once the GitHub Release and all three OS npm smoke tests pass, `publish-npm` runs in the `npm` GitHub Environment and publishes strictly to `https://registry.npmjs.org/` using npm OIDC Trusted Publishing with provenance and no static npm tokens.
+Once the GitHub Release and all three OS npm smoke tests pass, `publish-npm` runs in the `npm` GitHub Environment.
+It publishes strictly to `https://registry.npmjs.org/` using npm OIDC Trusted Publishing with provenance and no static npm tokens.
 The five platform packages (`@devmarkpro/capacities-cli-darwin-arm64`, `@devmarkpro/capacities-cli-darwin-x64`, `@devmarkpro/capacities-cli-linux-x64`, `@devmarkpro/capacities-cli-linux-arm64`, and `@devmarkpro/capacities-cli-windows-x64`) publish first, followed by `@devmarkpro/capacities-cli` last.
 Prerelease tags publish with `--tag next` and stable tags publish with `--tag latest`.
-Before each publish, `scripts/publish-npm.ts` queries `dist.integrity` on `registry.npmjs.org`: an already-published version with matching SHA-512 integrity is skipped so retries after a partial failure finish cleanly, while any integrity mismatch fails without overwriting.
+Before each publish, `scripts/publish-npm.ts` queries `dist.integrity` on `registry.npmjs.org`.
+An already-published version with matching SHA-512 integrity is skipped so retries after a partial failure finish cleanly, while any integrity mismatch fails without overwriting.
 
-Any failed build, smoke test, e2e check, checksum check, or attestation blocks GitHub Release publication, and any failed npm staging, `publint`, or three-OS npm smoke check blocks npm publication.
+Any failed build, smoke test, e2e check, checksum check, or attestation blocks GitHub Release publication.
+Any failed npm staging, `publint`, or three-OS npm smoke check blocks npm publication.
 Existing releases are never overwritten.
 If publication fails after draft creation, inspect the draft, run logs, and assets before explicitly deleting only that failed draft and retrying.
 Do not delete or move a published tag; publish a new version for corrections.
@@ -128,7 +157,7 @@ Publishing a clearly marked `0.0.0-bootstrap.0` version makes that placeholder o
 ## Local and PR validation
 
 Pull requests and manual workflow dispatches run the same five-target build, test, checksum, npm staging, `publint`, and three-OS npm tarball install smoke jobs using `v0.0.0-rc.0`.
-They retain `release-assets` and `npm-tarballs` workflow artifacts, but do not attest, request npm OIDC credentials, or publish.
+They keep `release-assets` and `npm-tarballs` as workflow artifacts without attesting, requesting npm OIDC credentials, or publishing.
 A passing PR run validates both GitHub Release and npm packaging without creating a public release.
 
 From the repository root with the pinned Bun version and Node.js 24 installed:
@@ -142,11 +171,11 @@ bun run release:smoke v0.1.0-rc.1 darwin-arm64
 ```
 
 Replace `darwin-arm64` with your native target to run smoke tests.
-Build supports cross-compilation, but smoke requires a matching native OS and architecture.
-It checks offline discovery from an isolated directory and then runs the full subprocess e2e suite against the compiled binary.
-Tests use only the fake API server and never access the real keychain.
+`release:build` supports cross-compilation, while `release:smoke` requires a matching native OS and architecture.
+The smoke script checks offline discovery from an isolated directory and then runs the full subprocess e2e suite against the compiled binary.
+Tests use only the fake API server and never touch the real keychain.
 
-To exercise checksums and npm tarball staging/smoke locally, build all five targets for the same tag into `dist/release`, then run:
+To exercise checksums and npm tarball staging and smoke locally, build all five targets for the same tag into `dist/release`, then run:
 
 ```bash
 bun run release:checksums v0.1.0-rc.1 dist/release
